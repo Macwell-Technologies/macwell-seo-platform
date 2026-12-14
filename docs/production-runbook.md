@@ -16,13 +16,14 @@ docker network ls
 docker network inspect bridge --format '{{json .IPAM.Config}}'
 docker network inspect docker_default --format '{{json .IPAM.Config}}' 2>/dev/null || true
 sudo ufw status verbose
-sudo mysql -e "SELECT user, host FROM mysql.user;"
+sudo mysql -u root -p -e "SELECT user, host FROM mysql.user;"
 ```
 
 Expected safety check:
 - Ports `127.0.0.1:8086` and `127.0.0.1:3021` are free.
 - Existing containers (`waha`, `docker-api-1`, `docker-web-1`, `ktmtl-backend`, etc.) and databases remain untouched.
-- MySQL is NOT exposed publicly via UFW (`3306` remains blocked externally).
+- MySQL binds strictly on `127.0.0.1:3306` and `172.18.0.1:3306` (not `0.0.0.0:3306`), and `3306/tcp` remains `DENY IN Anywhere`.
+- Existing Docker networks occupy `172.17.0.0/16` (`bridge`), `172.18.0.0/16` (`ktmtl_default`), and `172.19.0.0/16` (`docker_default`), so `deploy/docker-compose.yml` pins `macwell_seo_internal` to unused `172.28.0.0/16`.
 
 ---
 
@@ -96,22 +97,28 @@ Edit `/opt/macwell-seo-platform/.env` and set:
 - `AUTO_PUBLISH_ENABLED=false`
 - `WEBSITE_PR_ONLY=true`
 
-3. Provision isolated MySQL database and least-privilege user:
+3. Provision isolated MySQL database and least-privilege user (prompting once for existing MySQL `root` password):
 
 ```bash
 DB_PASS="$(grep -E '^DB_PASSWORD=' /opt/macwell-seo-platform/.env | head -n1 | cut -d'=' -f2-)"
-sudo mysql <<SQL
+mysql -u root -p <<SQL
 CREATE DATABASE IF NOT EXISTS \`macwell_seo\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'macwell_seo_app'@'127.0.0.1' IDENTIFIED BY '${DB_PASS}';
-CREATE USER IF NOT EXISTS 'macwell_seo_app'@'172.%' IDENTIFIED BY '${DB_PASS}';
+CREATE USER IF NOT EXISTS 'macwell_seo_app'@'172.28.%' IDENTIFIED BY '${DB_PASS}';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON \`macwell_seo\`.* TO 'macwell_seo_app'@'127.0.0.1';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON \`macwell_seo\`.* TO 'macwell_seo_app'@'172.%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON \`macwell_seo\`.* TO 'macwell_seo_app'@'172.28.%';
 FLUSH PRIVILEGES;
 SQL
 unset DB_PASS
 ```
 
-4. Build images, run migrations (`000001`–`000005`), bootstrap initial admin, and start the stack:
+4. Allow ONLY the isolated `172.28.0.0/16` Compose subnet to reach `172.18.0.1:3306` in UFW (keeping `3306/tcp DENY IN Anywhere` intact):
+
+```bash
+sudo ufw allow from 172.28.0.0/16 to 172.18.0.1 port 3306 proto tcp comment 'macwell-seo backend to host mysql'
+```
+
+5. Build images, run migrations (`000001`–`000005`), bootstrap initial admin, and start the stack:
 
 ```bash
 cd /opt/macwell-seo-platform

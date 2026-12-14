@@ -120,26 +120,56 @@ fi
 
 echo "=== 5. Provision Dedicated MySQL Database & Least-Privilege User ==="
 DB_PASS_LOADED="$(grep -E '^DB_PASSWORD=' .env | head -n1 | cut -d'=' -f2-)"
-sudo mysql <<SQL
+DB_SUBNET_PREFIX="${DB_SUBNET_PREFIX:-172.28.%}"
+
+MYSQL_SQL="
 CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '${DB_USER}'@'127.0.0.1' IDENTIFIED BY '${DB_PASS_LOADED}';
-CREATE USER IF NOT EXISTS '${DB_USER}'@'172.%' IDENTIFIED BY '${DB_PASS_LOADED}';
+CREATE USER IF NOT EXISTS '${DB_USER}'@'${DB_SUBNET_PREFIX}' IDENTIFIED BY '${DB_PASS_LOADED}';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON \`${DB_NAME}\`.* TO '${DB_USER}'@'127.0.0.1';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON \`${DB_NAME}\`.* TO '${DB_USER}'@'172.%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON \`${DB_NAME}\`.* TO '${DB_USER}'@'${DB_SUBNET_PREFIX}';
 FLUSH PRIVILEGES;
-SQL
-echo "MySQL schema ${DB_NAME} and user ${DB_USER} verified without touching existing databases."
+"
 
-echo "=== 6. Build Images, Run Migrations, Bootstrap Admin & Start Isolated Stack ==="
+if sudo mysql -NBe "SELECT 1" >/dev/null 2>&1; then
+  printf '%s\n' "${MYSQL_SQL}" | sudo mysql
+else
+  echo "MySQL root uses password authentication on localhost."
+  read -rsp "Enter existing MySQL root password (input hidden): " MYSQL_ROOT_PWD
+  echo
+  printf '%s\n' "${MYSQL_SQL}" | MYSQL_PWD="${MYSQL_ROOT_PWD}" mysql -u root
+  unset MYSQL_ROOT_PWD
+fi
+unset MYSQL_SQL DB_PASS_LOADED
+echo "MySQL schema ${DB_NAME} and least-privilege user ${DB_USER} verified without touching existing databases."
+
+echo "=== 6. Build Images & Verify Container-to-MySQL Connectivity ==="
 mkdir -p "${APP_DIR}/backups" "${APP_DIR}/logs"
 chmod 700 "${APP_DIR}/backups" "${APP_DIR}/logs"
 docker compose -p macwell-seo -f deploy/docker-compose.yml config -q
 docker compose -p macwell-seo -f deploy/docker-compose.yml build backend frontend
+
+# Ensure isolated network exists and verify firewall allows 172.28.0.0/16 -> host MySQL listener only
+if ! docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm --no-deps backend sh -c "nc -z -w 3 ${DOCKER_GATEWAY} 3306" >/dev/null 2>&1; then
+  if [ "${DOCKER_GATEWAY}" != "host.docker.internal" ]; then
+    echo "NOTICE: Container cannot reach ${DOCKER_GATEWAY}:3306 (likely blocked by UFW '3306/tcp DENY IN Anywhere')."
+    read -rp "Allow ONLY isolated subnet ${DOCKER_SUBNET} -> ${DOCKER_GATEWAY}:3306 in UFW? [y/N]: " ALLOW_UFW
+    if [[ "${ALLOW_UFW}" =~ ^[Yy]$ ]]; then
+      sudo ufw allow from "${DOCKER_SUBNET}" to "${DOCKER_GATEWAY}" port 3306 proto tcp comment 'macwell-seo backend to host mysql'
+    else
+      echo "Skipped UFW rule. Add manually before continuing:"
+      echo "  sudo ufw allow from ${DOCKER_SUBNET} to ${DOCKER_GATEWAY} port 3306 proto tcp comment 'macwell-seo backend to host mysql'"
+      exit 1
+    fi
+  fi
+fi
+
+echo "=== 7. Run Migrations, Bootstrap Admin & Start Isolated Stack ==="
 docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
 docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/server --bootstrap-admin
 docker compose -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
 
-echo "=== 7. Verify Containers & Run Smoke Checks ==="
+echo "=== 8. Verify Containers & Run Smoke Checks ==="
 chmod +x deploy/scripts/verify-deployment.sh
 ./deploy/scripts/verify-deployment.sh
 

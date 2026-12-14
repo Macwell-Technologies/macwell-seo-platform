@@ -98,3 +98,6 @@ services:
 networks:
   macwell_seo_internal:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${MACWELL_SEO_SUBNET:-172.28.0.0/16}
