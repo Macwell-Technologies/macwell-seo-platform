@@ -98,11 +98,11 @@ func TestLiveDatabaseMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("Up failed: %v", err)
 	}
 	v, dirty, err := Version(cfg)
-	if err != nil || dirty || v != 2 {
+	if err != nil || dirty || v != 3 {
 		t.Fatalf("unexpected migration version after Up: v=%d dirty=%v err=%v", v, dirty, err)
 	}
 
-	if err := DownSteps(cfg, 2); err != nil {
+	if err := DownSteps(cfg, 3); err != nil {
 		t.Fatalf("DownSteps failed: %v", err)
 	}
 	v, dirty, err = Version(cfg)

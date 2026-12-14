@@ -12,34 +12,38 @@ import (
 
 // Config holds validated environment configuration for the platform backend.
 type Config struct {
-	AppEnv              string
-	AppName             string
-	AppBaseURL          string
-	TargetSiteDomain    string
-	TargetSiteURL       string
-	BackendPort         int
-	CORSAllowedOrigins  []string
-	SessionSecret       string
-	TokenEncryptionKey  string
-	SessionTTL          time.Duration
-	CookieSecure        bool
-	RateLimitRPS        float64
-	RateLimitBurst      int
-	AutoPublishEnabled  bool
-	DBHost              string
-	DBPort              int
-	DBName              string
-	DBUser              string
-	DBPassword          string
-	DBTLSMode           string
-	DBMaxOpenConns      int
-	DBMaxIdleConns      int
-	DBConnMaxLifetime   time.Duration
-	LogLevel            string
-	LogFormat           string
-	BootstrapAdminEmail string
-	BootstrapAdminName  string
-	BootstrapAdminPass  string
+	AppEnv                  string
+	AppName                 string
+	AppBaseURL              string
+	TargetSiteDomain        string
+	TargetSiteURL           string
+	BackendPort             int
+	CORSAllowedOrigins      []string
+	SessionSecret           string
+	TokenEncryptionKey      string
+	SessionTTL              time.Duration
+	CookieSecure            bool
+	RateLimitRPS            float64
+	RateLimitBurst          int
+	AutoPublishEnabled      bool
+	DBHost                  string
+	DBPort                  int
+	DBName                  string
+	DBUser                  string
+	DBPassword              string
+	DBTLSMode               string
+	DBMaxOpenConns          int
+	DBMaxIdleConns          int
+	DBConnMaxLifetime       time.Duration
+	LogLevel                string
+	LogFormat               string
+	BootstrapAdminEmail     string
+	BootstrapAdminName      string
+	BootstrapAdminPass      string
+	GoogleOAuthClientID     string
+	GoogleOAuthClientSecret string
+	GoogleOAuthRedirectURL  string
+	GooglePSIAPIKey         string
 }
 
 // Load reads environment variables (optionally loading a local .env file outside production)
@@ -51,34 +55,38 @@ func Load() (Config, error) {
 
 	appEnv := strings.ToLower(getEnvDefault("APP_ENV", "development"))
 	cfg := Config{
-		AppEnv:              appEnv,
-		AppName:             getEnvDefault("APP_NAME", "Macwell SEO Platform"),
-		AppBaseURL:          getEnvDefault("APP_BASE_URL", "http://localhost:3021"),
-		TargetSiteDomain:    getEnvDefault("TARGET_SITE_DOMAIN", "macwelltechnologies.com"),
-		TargetSiteURL:       getEnvDefault("TARGET_SITE_URL", "https://macwelltechnologies.com"),
-		BackendPort:         getEnvInt("BACKEND_PORT", 8086),
-		CORSAllowedOrigins:  splitCSV(getEnvDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3021")),
-		SessionSecret:       os.Getenv("SESSION_SECRET"),
-		TokenEncryptionKey:  os.Getenv("TOKEN_ENCRYPTION_KEY"),
-		SessionTTL:          time.Duration(getEnvInt("SESSION_TTL_HOURS", 24)) * time.Hour,
-		CookieSecure:        getEnvBool("COOKIE_SECURE", appEnv == "production"),
-		RateLimitRPS:        getEnvFloat("RATE_LIMIT_RPS", 10),
-		RateLimitBurst:      getEnvInt("RATE_LIMIT_BURST", 20),
-		AutoPublishEnabled:  getEnvBool("AUTO_PUBLISH_ENABLED", false),
-		DBHost:              getEnvDefault("DB_HOST", "127.0.0.1"),
-		DBPort:              getEnvInt("DB_PORT", 3306),
-		DBName:              getEnvDefault("DB_NAME", "macwell_seo"),
-		DBUser:              getEnvDefault("DB_USER", "macwell_seo_app"),
-		DBPassword:          os.Getenv("DB_PASSWORD"),
-		DBTLSMode:           getEnvDefault("DB_TLS_MODE", "false"),
-		DBMaxOpenConns:      getEnvInt("DB_MAX_OPEN_CONNS", 20),
-		DBMaxIdleConns:      getEnvInt("DB_MAX_IDLE_CONNS", 5),
-		DBConnMaxLifetime:   time.Duration(getEnvInt("DB_CONN_MAX_LIFETIME_MINUTES", 15)) * time.Minute,
-		LogLevel:            strings.ToLower(getEnvDefault("LOG_LEVEL", "info")),
-		LogFormat:           strings.ToLower(getEnvDefault("LOG_FORMAT", "json")),
-		BootstrapAdminEmail: strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL")),
-		BootstrapAdminName:  strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_NAME")),
-		BootstrapAdminPass:  os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
+		AppEnv:                  appEnv,
+		AppName:                 getEnvDefault("APP_NAME", "Macwell SEO Platform"),
+		AppBaseURL:              getEnvDefault("APP_BASE_URL", "http://localhost:3021"),
+		TargetSiteDomain:        getEnvDefault("TARGET_SITE_DOMAIN", "macwelltechnologies.com"),
+		TargetSiteURL:           getEnvDefault("TARGET_SITE_URL", "https://macwelltechnologies.com"),
+		BackendPort:             getEnvInt("BACKEND_PORT", 8086),
+		CORSAllowedOrigins:      splitCSV(getEnvDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3021")),
+		SessionSecret:           os.Getenv("SESSION_SECRET"),
+		TokenEncryptionKey:      os.Getenv("TOKEN_ENCRYPTION_KEY"),
+		SessionTTL:              time.Duration(getEnvInt("SESSION_TTL_HOURS", 24)) * time.Hour,
+		CookieSecure:            getEnvBool("COOKIE_SECURE", appEnv == "production"),
+		RateLimitRPS:            getEnvFloat("RATE_LIMIT_RPS", 10),
+		RateLimitBurst:          getEnvInt("RATE_LIMIT_BURST", 20),
+		AutoPublishEnabled:      getEnvBool("AUTO_PUBLISH_ENABLED", false),
+		DBHost:                  getEnvDefault("DB_HOST", "127.0.0.1"),
+		DBPort:                  getEnvInt("DB_PORT", 3306),
+		DBName:                  getEnvDefault("DB_NAME", "macwell_seo"),
+		DBUser:                  getEnvDefault("DB_USER", "macwell_seo_app"),
+		DBPassword:              os.Getenv("DB_PASSWORD"),
+		DBTLSMode:               getEnvDefault("DB_TLS_MODE", "false"),
+		DBMaxOpenConns:          getEnvInt("DB_MAX_OPEN_CONNS", 20),
+		DBMaxIdleConns:          getEnvInt("DB_MAX_IDLE_CONNS", 5),
+		DBConnMaxLifetime:       time.Duration(getEnvInt("DB_CONN_MAX_LIFETIME_MINUTES", 15)) * time.Minute,
+		LogLevel:                strings.ToLower(getEnvDefault("LOG_LEVEL", "info")),
+		LogFormat:               strings.ToLower(getEnvDefault("LOG_FORMAT", "json")),
+		BootstrapAdminEmail:     strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL")),
+		BootstrapAdminName:      strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_NAME")),
+		BootstrapAdminPass:      os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
+		GoogleOAuthClientID:     strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID")),
+		GoogleOAuthClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET")),
+		GoogleOAuthRedirectURL:  getEnvDefault("GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8086/api/v1/integrations/google/callback"),
+		GooglePSIAPIKey:         strings.TrimSpace(os.Getenv("GOOGLE_PSI_API_KEY")),
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -169,7 +177,15 @@ func (c Config) LogValue() slog.Value {
 		slog.String("token_encryption_key", "[REDACTED]"),
 		slog.Bool("cookie_secure", c.CookieSecure),
 		slog.Bool("auto_publish_enabled", c.AutoPublishEnabled),
+		slog.Bool("google_oauth_configured", c.GoogleOAuthConfigured()),
+		slog.String("google_oauth_client_secret", "[REDACTED]"),
+		slog.String("google_psi_api_key", "[REDACTED]"),
 	)
+}
+
+// GoogleOAuthConfigured returns true when client ID, client secret, and redirect URL are present.
+func (c Config) GoogleOAuthConfigured() bool {
+	return c.GoogleOAuthClientID != "" && c.GoogleOAuthClientSecret != "" && c.GoogleOAuthRedirectURL != ""
 }
 
 func loadLocalDotEnv() error {

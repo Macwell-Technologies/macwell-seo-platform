@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: Macwell SEO Platform API
-  version: 0.2.0
+  version: 0.3.0
   description: >
-    REST API for Macwell SEO Platform — Phase 2 Foundation covering authentication,
-    health probes, site registry, overview metrics, and activity audit logs.
+    REST API for Macwell SEO Platform — Phase 2 & Phase 3 covering authentication,
+    health probes, site registry, overview metrics, activity logs, and official Google integrations
+    (Search Console, optional GA4, capability-gated Business Profile).
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -154,6 +155,168 @@ paths:
       responses:
         "200":
           description: Recent activity log records
+  /api/v1/integrations/status:
+    get:
+      summary: Integration readiness, OAuth connection metadata, sync cursors, and daily quota counters
+      tags: [Integrations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Integration status summary (never includes OAuth tokens)
+  /api/v1/integrations/google/connect:
+    post:
+      summary: Start Google OAuth 2.0 + PKCE authorization flow (admin)
+      tags: [Integrations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Authorization URL returned
+  /api/v1/integrations/google/callback:
+    get:
+      summary: Handle Google OAuth 2.0 callback, encrypt tokens at rest, and redirect to UI
+      tags: [Integrations]
+      security:
+        - sessionCookie: []
+      responses:
+        "302":
+          description: Redirect back to /integrations
+  /api/v1/integrations/google/disconnect:
+    post:
+      summary: Revoke and clear stored Google OAuth credentials (admin)
+      tags: [Integrations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Disconnected
+  /api/v1/gsc/properties:
+    get:
+      summary: Discover Search Console properties accessible to the authorized account
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: List of Search Console properties
+  /api/v1/gsc/properties/select:
+    post:
+      summary: Bind a verified Search Console property to a site
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Property saved
+  /api/v1/gsc/sync:
+    post:
+      summary: Run incremental Search Console analytics and sitemap sync
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Incremental sync summary
+  /api/v1/gsc/analytics:
+    get:
+      summary: Query aggregated Search Console clicks, impressions, CTR, and position
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Aggregated Search Analytics report
+  /api/v1/gsc/sitemaps:
+    get:
+      summary: List synced Search Console sitemaps
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Sitemaps list
+  /api/v1/gsc/sitemaps/submit:
+    post:
+      summary: Submit a sitemap URL to Search Console
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Sitemap submitted
+  /api/v1/gsc/inspections:
+    get:
+      summary: List stored URL Inspection API results
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Inspection results
+  /api/v1/gsc/inspect:
+    post:
+      summary: Inspect a site URL via official Search Console URL Inspection API
+      tags: [Search Console]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Inspection verdict saved
+  /api/v1/ga4/properties:
+    get:
+      summary: Discover optional Google Analytics 4 properties
+      tags: [Analytics]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: GA4 properties
+  /api/v1/ga4/properties/select:
+    post:
+      summary: Select a GA4 property ID for optional organic traffic sync
+      tags: [Analytics]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Property selected
+  /api/v1/ga4/sync:
+    post:
+      summary: Sync optional GA4 Organic Search landing pages
+      tags: [Analytics]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: GA4 sync count
+  /api/v1/ga4/organic-pages:
+    get:
+      summary: Query synced GA4 organic landing page engagement metrics
+      tags: [Analytics]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Organic landing page metrics
+  /api/v1/gbp/locations:
+    get:
+      summary: List stored Google Business Profile locations and API access status
+      tags: [Business Profile]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Locations and approval status
+  /api/v1/gbp/sync:
+    post:
+      summary: Probe Google Business Profile API eligibility and sync locations when permitted
+      tags: [Business Profile]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Sync status or pending_approval indicator
 components:
   securitySchemes:
     sessionCookie:

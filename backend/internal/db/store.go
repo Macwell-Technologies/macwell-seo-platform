@@ -84,10 +84,35 @@ type Store interface {
 	GetSessionByTokenHash(ctx context.Context, tokenHash string) (SessionRecord, error)
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
 	ListSites(ctx context.Context) ([]SiteRecord, error)
+	GetSiteByID(ctx context.Context, siteID uint64) (SiteRecord, error)
 	CreateSite(ctx context.Context, domain, baseURL, displayName string, isPrimary bool, createdBy uint64) (SiteRecord, error)
 	GetOverviewMetrics(ctx context.Context) (OverviewMetrics, error)
 	InsertActivityLog(ctx context.Context, actorUserID, siteID *uint64, action, entityType, entityID, ipAddr, detailsJSON string) error
 	ListActivityLogs(ctx context.Context, limit int) ([]ActivityLogRecord, error)
+
+	CreateOAuthState(ctx context.Context, stateHash string, userID, siteID uint64, provider, verifierEnc, scopes string, expiresAt time.Time) error
+	ConsumeOAuthState(ctx context.Context, stateHash string) (OAuthStateRecord, error)
+	UpsertOAuthConnection(ctx context.Context, conn OAuthConnectionRecord, createdBy uint64) error
+	GetOAuthConnection(ctx context.Context, siteID uint64, provider string) (OAuthConnectionRecord, error)
+	ListOAuthConnections(ctx context.Context, siteID uint64) ([]OAuthConnectionRecord, error)
+	UpdateOAuthTokens(ctx context.Context, connID uint64, accessEnc, refreshEnc string, expiresAt *time.Time, status, lastError string) error
+	UpdateOAuthProperty(ctx context.Context, siteID uint64, provider, propertyURI string) error
+	UpdateOAuthStatus(ctx context.Context, siteID uint64, provider, status, lastError string) error
+	RevokeOAuthConnection(ctx context.Context, siteID uint64, provider string) error
+	GetSyncCursor(ctx context.Context, siteID uint64, provider, cursorKey string) (SyncCursorRecord, error)
+	UpsertSyncCursor(ctx context.Context, siteID uint64, provider, cursorKey string, lastSynced *time.Time, status, lastError string) error
+	IncrementAPIQuota(ctx context.Context, provider string, siteID uint64, quotaDate time.Time, reqDelta, tokenDelta uint32, rateLimited bool) error
+	GetAPIQuotaUsage(ctx context.Context, provider string, siteID uint64, quotaDate time.Time) (APIQuotaRecord, error)
+	UpsertGSCDailyMetrics(ctx context.Context, siteID uint64, rows []GSCDailyMetricInput) error
+	QueryGSCAnalytics(ctx context.Context, siteID uint64, startDate, endDate time.Time, limit int) (GSCAnalyticsReport, error)
+	UpsertGSCSitemap(ctx context.Context, rec GSCSitemapRecord) error
+	ListGSCSitemaps(ctx context.Context, siteID uint64) ([]GSCSitemapRecord, error)
+	UpsertGSCURLInspection(ctx context.Context, rec GSCURLInspectionRecord) error
+	ListGSCURLInspections(ctx context.Context, siteID uint64, limit int) ([]GSCURLInspectionRecord, error)
+	UpsertGA4DailyMetrics(ctx context.Context, siteID uint64, rows []GA4MetricInput) error
+	QueryGA4OrganicPages(ctx context.Context, siteID uint64, startDate, endDate time.Time, limit int) ([]GA4LandingPageSummary, error)
+	UpsertGBPLocation(ctx context.Context, rec GBPLocationRecord) error
+	ListGBPLocations(ctx context.Context, siteID uint64) ([]GBPLocationRecord, error)
 }
 
 // MySQLStore implements Store against MySQL 8.0 / MariaDB.

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 )
 
 type createSiteRequest struct {
@@ -25,15 +26,40 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	metrics.AutoPublishEnabled = s.cfg.AutoPublishEnabled
 
+	gscStatus := "not_connected"
+	ga4Status := "optional_not_connected"
+	gbpStatus := "optional_not_connected"
+
+	if siteID, err := s.resolveTargetSiteID(r); err == nil {
+		if conns, listErr := s.store.ListOAuthConnections(r.Context(), siteID); listErr == nil {
+			for _, c := range conns {
+				switch c.Provider {
+				case db.ProviderGSC:
+					gscStatus = c.Status
+				case db.ProviderGA4:
+					ga4Status = c.Status
+				case db.ProviderGBP:
+					gbpStatus = c.Status
+				}
+			}
+		}
+	}
+
+	psiStatus := "not_configured"
+	if s.cfg.GooglePSIAPIKey != "" {
+		psiStatus = "configured"
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"overview":           metrics,
-		"target_site_domain": s.cfg.TargetSiteDomain,
-		"target_site_url":    s.cfg.TargetSiteURL,
+		"overview":                metrics,
+		"google_oauth_configured": s.cfg.GoogleOAuthConfigured(),
+		"target_site_domain":      s.cfg.TargetSiteDomain,
+		"target_site_url":         s.cfg.TargetSiteURL,
 		"integrations_status": map[string]string{
-			"google_search_console": "not_connected",
-			"google_analytics_4":    "optional_not_connected",
-			"google_business":       "pending_capability_check",
-			"pagespeed_insights":    "not_configured",
+			"google_search_console": gscStatus,
+			"google_analytics_4":    ga4Status,
+			"google_business":       gbpStatus,
+			"pagespeed_insights":    psiStatus,
 			"litellm":               "optional_not_configured",
 		},
 	})

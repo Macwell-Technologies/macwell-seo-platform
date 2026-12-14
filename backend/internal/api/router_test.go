@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -16,14 +17,24 @@ import (
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crypto"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/google"
 )
 
 type memoryStore struct {
-	pingErr  error
-	users    map[string]db.UserRecord
-	sessions map[string]db.SessionRecord
-	sites    []db.SiteRecord
-	logs     []db.ActivityLogRecord
+	pingErr     error
+	users       map[string]db.UserRecord
+	sessions    map[string]db.SessionRecord
+	sites       []db.SiteRecord
+	logs        []db.ActivityLogRecord
+	oauthStates map[string]db.OAuthStateRecord
+	oauthConns  map[string]db.OAuthConnectionRecord
+	syncCursors map[string]db.SyncCursorRecord
+	quotas      map[string]db.APIQuotaRecord
+	gscRows     []db.GSCDailyMetricInput
+	sitemaps    []db.GSCSitemapRecord
+	inspections []db.GSCURLInspectionRecord
+	ga4Rows     []db.GA4MetricInput
+	gbpLocs     []db.GBPLocationRecord
 }
 
 func newMemoryStore() *memoryStore {
@@ -48,9 +59,13 @@ func newMemoryStore() *memoryStore {
 				IsActive:     true,
 			},
 		},
-		sessions: map[string]db.SessionRecord{},
-		sites:    []db.SiteRecord{},
-		logs:     []db.ActivityLogRecord{},
+		sessions:    map[string]db.SessionRecord{},
+		sites:       []db.SiteRecord{},
+		logs:        []db.ActivityLogRecord{},
+		oauthStates: map[string]db.OAuthStateRecord{},
+		oauthConns:  map[string]db.OAuthConnectionRecord{},
+		syncCursors: map[string]db.SyncCursorRecord{},
+		quotas:      map[string]db.APIQuotaRecord{},
 	}
 }
 
@@ -114,6 +129,15 @@ func (m *memoryStore) ListSites(ctx context.Context) ([]db.SiteRecord, error) {
 	return m.sites, nil
 }
 
+func (m *memoryStore) GetSiteByID(ctx context.Context, siteID uint64) (db.SiteRecord, error) {
+	for _, s := range m.sites {
+		if s.ID == siteID {
+			return s, nil
+		}
+	}
+	return db.SiteRecord{}, db.ErrNotFound
+}
+
 func (m *memoryStore) CreateSite(ctx context.Context, domain, baseURL, displayName string, isPrimary bool, createdBy uint64) (db.SiteRecord, error) {
 	for _, s := range m.sites {
 		if s.Domain == domain {
@@ -159,6 +183,166 @@ func (m *memoryStore) ListActivityLogs(ctx context.Context, limit int) ([]db.Act
 		return m.logs[:limit], nil
 	}
 	return m.logs, nil
+}
+
+func (m *memoryStore) CreateOAuthState(ctx context.Context, stateHash string, userID, siteID uint64, provider, verifierEnc, scopes string, expiresAt time.Time) error {
+	m.oauthStates[stateHash] = db.OAuthStateRecord{ID: 1, UserID: userID, SiteID: siteID, Provider: provider, CodeVerifierEnc: verifierEnc, ScopesText: scopes, ExpiresAt: expiresAt}
+	return nil
+}
+
+func (m *memoryStore) ConsumeOAuthState(ctx context.Context, stateHash string) (db.OAuthStateRecord, error) {
+	st, ok := m.oauthStates[stateHash]
+	if !ok || st.ExpiresAt.Before(time.Now().UTC()) {
+		return db.OAuthStateRecord{}, db.ErrNotFound
+	}
+	delete(m.oauthStates, stateHash)
+	return st, nil
+}
+
+func (m *memoryStore) UpsertOAuthConnection(ctx context.Context, conn db.OAuthConnectionRecord, createdBy uint64) error {
+	k := conn.Provider
+	conn.ID = uint64(len(m.oauthConns) + 1)
+	conn.UpdatedAt = time.Now().UTC()
+	m.oauthConns[k] = conn
+	return nil
+}
+
+func (m *memoryStore) GetOAuthConnection(ctx context.Context, siteID uint64, provider string) (db.OAuthConnectionRecord, error) {
+	c, ok := m.oauthConns[provider]
+	if !ok {
+		return db.OAuthConnectionRecord{}, db.ErrNotFound
+	}
+	return c, nil
+}
+
+func (m *memoryStore) ListOAuthConnections(ctx context.Context, siteID uint64) ([]db.OAuthConnectionRecord, error) {
+	out := []db.OAuthConnectionRecord{}
+	for _, c := range m.oauthConns {
+		if c.SiteID == siteID {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryStore) UpdateOAuthTokens(ctx context.Context, connID uint64, accessEnc, refreshEnc string, expiresAt *time.Time, status, lastError string) error {
+	return nil
+}
+
+func (m *memoryStore) UpdateOAuthProperty(ctx context.Context, siteID uint64, provider, propertyURI string) error {
+	c, ok := m.oauthConns[provider]
+	if !ok {
+		return db.ErrNotFound
+	}
+	c.PropertyURI = propertyURI
+	m.oauthConns[provider] = c
+	return nil
+}
+
+func (m *memoryStore) UpdateOAuthStatus(ctx context.Context, siteID uint64, provider, status, lastError string) error {
+	if c, ok := m.oauthConns[provider]; ok {
+		c.Status = status
+		c.LastError = lastError
+		m.oauthConns[provider] = c
+	}
+	return nil
+}
+
+func (m *memoryStore) RevokeOAuthConnection(ctx context.Context, siteID uint64, provider string) error {
+	if c, ok := m.oauthConns[provider]; ok {
+		c.AccessTokenEnc = ""
+		c.RefreshTokenEnc = ""
+		c.Status = "revoked"
+		m.oauthConns[provider] = c
+	}
+	return nil
+}
+
+func (m *memoryStore) GetSyncCursor(ctx context.Context, siteID uint64, provider, cursorKey string) (db.SyncCursorRecord, error) {
+	c, ok := m.syncCursors[provider+":"+cursorKey]
+	if !ok {
+		return db.SyncCursorRecord{}, db.ErrNotFound
+	}
+	return c, nil
+}
+
+func (m *memoryStore) UpsertSyncCursor(ctx context.Context, siteID uint64, provider, cursorKey string, lastSynced *time.Time, status, lastError string) error {
+	m.syncCursors[provider+":"+cursorKey] = db.SyncCursorRecord{SiteID: siteID, Provider: provider, CursorKey: cursorKey, LastSyncedDate: lastSynced, LastStatus: status, LastError: lastError}
+	return nil
+}
+
+func (m *memoryStore) IncrementAPIQuota(ctx context.Context, provider string, siteID uint64, quotaDate time.Time, reqDelta, tokenDelta uint32, rateLimited bool) error {
+	q := m.quotas[provider]
+	q.Provider = provider
+	q.SiteID = siteID
+	q.RequestsCount += reqDelta
+	q.TokensUsed += tokenDelta
+	m.quotas[provider] = q
+	return nil
+}
+
+func (m *memoryStore) GetAPIQuotaUsage(ctx context.Context, provider string, siteID uint64, quotaDate time.Time) (db.APIQuotaRecord, error) {
+	return m.quotas[provider], nil
+}
+
+func (m *memoryStore) UpsertGSCDailyMetrics(ctx context.Context, siteID uint64, rows []db.GSCDailyMetricInput) error {
+	m.gscRows = append(m.gscRows, rows...)
+	return nil
+}
+
+func (m *memoryStore) QueryGSCAnalytics(ctx context.Context, siteID uint64, startDate, endDate time.Time, limit int) (db.GSCAnalyticsReport, error) {
+	rep := db.GSCAnalyticsReport{
+		Daily: []db.GSCAnalyticsRow{}, Queries: []db.GSCAnalyticsRow{}, Pages: []db.GSCAnalyticsRow{}, Countries: []db.GSCAnalyticsRow{}, Devices: []db.GSCAnalyticsRow{},
+	}
+	for _, r := range m.gscRows {
+		rep.Totals.Clicks += uint64(r.Clicks)
+		rep.Totals.Impressions += uint64(r.Impressions)
+		rep.Queries = append(rep.Queries, db.GSCAnalyticsRow{Key: r.QueryText, Clicks: uint64(r.Clicks), Impressions: uint64(r.Impressions), CTR: r.CTR, AvgPosition: r.Position})
+	}
+	if rep.Totals.Impressions > 0 {
+		rep.Totals.CTR = float64(rep.Totals.Clicks) / float64(rep.Totals.Impressions)
+	}
+	return rep, nil
+}
+
+func (m *memoryStore) UpsertGSCSitemap(ctx context.Context, rec db.GSCSitemapRecord) error {
+	m.sitemaps = append(m.sitemaps, rec)
+	return nil
+}
+
+func (m *memoryStore) ListGSCSitemaps(ctx context.Context, siteID uint64) ([]db.GSCSitemapRecord, error) {
+	return m.sitemaps, nil
+}
+
+func (m *memoryStore) UpsertGSCURLInspection(ctx context.Context, rec db.GSCURLInspectionRecord) error {
+	m.inspections = append(m.inspections, rec)
+	return nil
+}
+
+func (m *memoryStore) ListGSCURLInspections(ctx context.Context, siteID uint64, limit int) ([]db.GSCURLInspectionRecord, error) {
+	return m.inspections, nil
+}
+
+func (m *memoryStore) UpsertGA4DailyMetrics(ctx context.Context, siteID uint64, rows []db.GA4MetricInput) error {
+	m.ga4Rows = append(m.ga4Rows, rows...)
+	return nil
+}
+
+func (m *memoryStore) QueryGA4OrganicPages(ctx context.Context, siteID uint64, startDate, endDate time.Time, limit int) ([]db.GA4LandingPageSummary, error) {
+	out := []db.GA4LandingPageSummary{}
+	for _, r := range m.ga4Rows {
+		out = append(out, db.GA4LandingPageSummary{LandingPage: r.LandingPage, ChannelGroup: r.ChannelGroup, Sessions: uint64(r.Sessions), EngagedSessions: uint64(r.EngagedSessions), EngagementRate: r.EngagementRate, Conversions: uint64(r.Conversions)})
+	}
+	return out, nil
+}
+
+func (m *memoryStore) UpsertGBPLocation(ctx context.Context, rec db.GBPLocationRecord) error {
+	m.gbpLocs = append(m.gbpLocs, rec)
+	return nil
+}
+
+func (m *memoryStore) ListGBPLocations(ctx context.Context, siteID uint64) ([]db.GBPLocationRecord, error) {
+	return m.gbpLocs, nil
 }
 
 func testConfig() config.Config {
@@ -312,5 +496,150 @@ func TestAuthLifecycleAndRBAC(t *testing.T) {
 	}
 	if _, err := store.GetSessionByTokenHash(context.Background(), crypto.HashTokenSHA256(adminCookie.Value)); err == nil {
 		t.Fatal("expected session to be deleted after logout")
+	}
+}
+
+func TestGoogleIntegrationEndpointsAndTokenIsolation(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"access_token":  "secret-access-token-value",
+			"refresh_token": "secret-refresh-token-value",
+			"expires_in":    3600,
+			"scope":         "https://www.googleapis.com/auth/webmasters openid email",
+		})
+	})
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"email": "seo@macwelltechnologies.com"})
+	})
+	mux.HandleFunc("/revoke", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("/webmasters/sites", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"siteEntry": []map[string]string{{"siteUrl": "sc-domain:macwelltechnologies.com", "permissionLevel": "siteOwner"}},
+		})
+	})
+	mux.HandleFunc("/webmasters/sites/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/searchAnalytics/query") {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"rows": []map[string]any{
+					{"keys": []string{"2026-12-13", "erp amreli", "https://macwelltechnologies.com/", "ind", "DESKTOP"}, "clicks": 5, "impressions": 80, "ctr": 0.0625, "position": 4.1},
+				},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"sitemap": []any{}})
+	})
+	googleSrv := httptest.NewServer(mux)
+	defer googleSrv.Close()
+
+	store := newMemoryStore()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := testConfig()
+	cfg.AppBaseURL = "http://localhost:3021"
+	cfg.GoogleOAuthClientID = "cid"
+	cfg.GoogleOAuthClientSecret = "csecret"
+	cfg.GoogleOAuthRedirectURL = "http://localhost:8086/api/v1/integrations/google/callback"
+
+	gSvc, err := google.NewService(cfg, store, log)
+	if err != nil {
+		t.Fatalf("google.NewService failed: %v", err)
+	}
+	gSvc.WithEndpoints(google.Endpoints{
+		AuthURL:          googleSrv.URL + "/auth",
+		OAuthExchangeURL: googleSrv.URL + "/token",
+		UserInfoURL:      googleSrv.URL + "/userinfo",
+		RevokeURL:        googleSrv.URL + "/revoke",
+		WebmastersAPI:    googleSrv.URL + "/webmasters",
+	})
+	handler := NewRouterWithGoogle(cfg, log, store, gSvc)
+
+	// Login admin & viewer.
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"viewer@macwelltechnologies.com","password":"ViewerSecretPass123!"}`))
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	viewerCookie := res.Result().Cookies()[0]
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"admin@macwelltechnologies.com","password":"AdminSecretPass123!"}`))
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	adminCookie := res.Result().Cookies()[0]
+
+	// Create site 1.
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/sites", bytes.NewBufferString(`{"domain":"macwelltechnologies.com","base_url":"https://macwelltechnologies.com","display_name":"Macwell","is_primary":true}`))
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("create site failed: %d", res.Code)
+	}
+
+	// Viewer cannot initiate OAuth connect.
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/integrations/google/connect", bytes.NewBufferString(`{"site_id":1,"provider":"google_search_console"}`))
+	req.AddCookie(viewerCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for viewer OAuth connect, got %d", res.Code)
+	}
+
+	// Admin initiates OAuth connect.
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/integrations/google/connect", bytes.NewBufferString(`{"site_id":1,"provider":"google_search_console"}`))
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected 200 on connect, got %d: %s", res.Code, res.Body.String())
+	}
+	var connectBody struct {
+		AuthURL string `json:"auth_url"`
+	}
+	_ = json.Unmarshal(res.Body.Bytes(), &connectBody)
+	parsed, _ := url.Parse(connectBody.AuthURL)
+	state := parsed.Query().Get("state")
+
+	// OAuth callback redirects cleanly to frontend /integrations?connected=google_search_console.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/integrations/google/callback?state="+url.QueryEscape(state)+"&code=code123", nil)
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusFound || !strings.Contains(res.Header().Get("Location"), "connected=google_search_console") {
+		t.Fatalf("unexpected callback redirect: code=%d loc=%s", res.Code, res.Header().Get("Location"))
+	}
+
+	// Integration status must NEVER expose OAuth tokens.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/integrations/status", nil)
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	body := res.Body.String()
+	if res.Code != http.StatusOK || strings.Contains(body, "secret-access-token") || strings.Contains(body, "secret-refresh-token") || strings.Contains(body, "access_token_enc") {
+		t.Fatalf("token leaked or unexpected status: code=%d body=%s", res.Code, body)
+	}
+
+	// Select property, sync GSC, and query analytics.
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/gsc/properties/select", bytes.NewBufferString(`{"site_id":1,"property_uri":"sc-domain:macwelltechnologies.com"}`))
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("select property failed: %d", res.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/gsc/sync", bytes.NewBufferString(`{"site_id":1}`))
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("gsc sync failed: %d: %s", res.Code, res.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/gsc/analytics?site_id=1&days=28", nil)
+	req.AddCookie(adminCookie)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"clicks":5`) {
+		t.Fatalf("unexpected analytics response: %d %s", res.Code, res.Body.String())
 	}
 }

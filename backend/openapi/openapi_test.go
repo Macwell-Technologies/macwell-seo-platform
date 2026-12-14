@@ -22,7 +22,11 @@ func TestEmbeddedOpenAPISpecValid(t *testing.T) {
 	if !ok || len(paths) < 8 {
 		t.Fatalf("expected paths map in OpenAPI spec, got %v", doc["paths"])
 	}
-	for _, requiredPath := range []string{"/healthz", "/readyz", "/api/v1/auth/login", "/api/v1/overview", "/api/v1/sites"} {
+	for _, requiredPath := range []string{
+		"/healthz", "/readyz", "/api/v1/auth/login", "/api/v1/overview", "/api/v1/sites",
+		"/api/v1/integrations/status", "/api/v1/integrations/google/connect", "/api/v1/gsc/analytics",
+		"/api/v1/ga4/organic-pages", "/api/v1/gbp/locations",
+	} {
 		if _, exists := paths[requiredPath]; !exists {
 			t.Fatalf("missing path %s in OpenAPI spec", requiredPath)
 		}

@@ -111,4 +111,101 @@ func TestMySQLStoreIntegration(t *testing.T) {
 	if ov.SitesCount < 0 {
 		t.Fatalf("unexpected negative sites_count: %d", ov.SitesCount)
 	}
+
+	// Phase 3 integration persistence test on isolated test site.
+	domain := "test-" + strconv.FormatInt(time.Now().UnixNano(), 10) + ".example.com"
+	site, err := store.CreateSite(ctx, domain, "https://"+domain, "Integration Site", false, user.ID)
+	if err != nil {
+		t.Fatalf("CreateSite failed: %v", err)
+	}
+	defer func() {
+		_, _ = sqlDB.ExecContext(ctx, `DELETE FROM sites WHERE id = ?`, site.ID)
+	}()
+
+	stateHash := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if err := store.CreateOAuthState(ctx, stateHash, user.ID, site.ID, ProviderGSC, "enc-verifier", "webmasters", time.Now().Add(10*time.Minute)); err != nil {
+		t.Fatalf("CreateOAuthState failed: %v", err)
+	}
+	consumed, err := store.ConsumeOAuthState(ctx, stateHash)
+	if err != nil || consumed.SiteID != site.ID {
+		t.Fatalf("ConsumeOAuthState failed: %+v err=%v", consumed, err)
+	}
+	// Replay must fail.
+	if _, err := store.ConsumeOAuthState(ctx, stateHash); err == nil {
+		t.Fatal("expected replayed oauth state to fail")
+	}
+
+	exp := time.Now().UTC().Add(time.Hour)
+	if err := store.UpsertOAuthConnection(ctx, OAuthConnectionRecord{
+		SiteID:          site.ID,
+		Provider:        ProviderGSC,
+		AccountEmail:    "seo@macwelltechnologies.com",
+		PropertyURI:     "sc-domain:macwelltechnologies.com",
+		ScopesText:      "https://www.googleapis.com/auth/webmasters",
+		AccessTokenEnc:  "enc-acc",
+		RefreshTokenEnc: "enc-ref",
+		KeyVersion:      1,
+		TokenExpiresAt:  &exp,
+		Status:          "connected",
+	}, user.ID); err != nil {
+		t.Fatalf("UpsertOAuthConnection failed: %v", err)
+	}
+
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	if err := store.UpsertGSCDailyMetrics(ctx, site.ID, []GSCDailyMetricInput{
+		{
+			MetricDate:  today,
+			QueryText:   "custom software development gujarat",
+			PageURL:     "https://macwelltechnologies.com/services/custom-software-development",
+			Country:     "ind",
+			Device:      "MOBILE",
+			Clicks:      12,
+			Impressions: 240,
+			CTR:         0.05,
+			Position:    7.4,
+		},
+	}); err != nil {
+		t.Fatalf("UpsertGSCDailyMetrics failed: %v", err)
+	}
+
+	report, err := store.QueryGSCAnalytics(ctx, site.ID, today.AddDate(0, 0, -1), today.AddDate(0, 0, 1), 10)
+	if err != nil || report.Totals.Clicks != 12 || report.Totals.Impressions != 240 || len(report.Queries) != 1 {
+		t.Fatalf("QueryGSCAnalytics unexpected: %+v err=%v", report, err)
+	}
+
+	if err := store.UpsertGSCSitemap(ctx, GSCSitemapRecord{
+		SiteID:   site.ID,
+		FeedPath: "https://macwelltechnologies.com/sitemap.xml",
+	}); err != nil {
+		t.Fatalf("UpsertGSCSitemap failed: %v", err)
+	}
+	if err := store.UpsertGSCURLInspection(ctx, GSCURLInspectionRecord{
+		SiteID:        site.ID,
+		InspectedURL:  "https://macwelltechnologies.com/",
+		Verdict:       "PASS",
+		CoverageState: "Submitted and indexed",
+	}); err != nil {
+		t.Fatalf("UpsertGSCURLInspection failed: %v", err)
+	}
+	if err := store.UpsertGA4DailyMetrics(ctx, site.ID, []GA4MetricInput{
+		{MetricDate: today, LandingPage: "/services", ChannelGroup: "Organic Search", Sessions: 25, EngagedSessions: 18, EngagementRate: 0.72, Conversions: 2},
+	}); err != nil {
+		t.Fatalf("UpsertGA4DailyMetrics failed: %v", err)
+	}
+	if err := store.UpsertGBPLocation(ctx, GBPLocationRecord{
+		SiteID:             site.ID,
+		LocationName:       "Macwell Technologies",
+		LocationResourceID: "accounts/1/locations/2",
+		VerificationStatus: "verified",
+		APIAccessStatus:    "pending_approval",
+	}); err != nil {
+		t.Fatalf("UpsertGBPLocation failed: %v", err)
+	}
+	if err := store.IncrementAPIQuota(ctx, ProviderGSC, site.ID, today, 1, 0, false); err != nil {
+		t.Fatalf("IncrementAPIQuota failed: %v", err)
+	}
+	qUsage, err := store.GetAPIQuotaUsage(ctx, ProviderGSC, site.ID, today)
+	if err != nil || qUsage.RequestsCount != 1 {
+		t.Fatalf("GetAPIQuotaUsage failed: %+v err=%v", qUsage, err)
+	}
 }
