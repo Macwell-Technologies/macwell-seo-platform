@@ -112,10 +112,10 @@ SQL
 unset DB_PASS
 ```
 
-4. Allow ONLY the isolated `172.28.0.0/16` Compose subnet to reach `172.18.0.1:3306` in UFW (keeping `3306/tcp DENY IN Anywhere` intact):
+4. Insert a UFW allow rule **at position 1 (above `3306/tcp DENY IN Anywhere`)** for ONLY the isolated `172.28.0.0/16` Compose subnet to reach `172.18.0.1:3306`:
 
 ```bash
-sudo ufw allow from 172.28.0.0/16 to 172.18.0.1 port 3306 proto tcp comment 'macwell-seo backend to host mysql'
+sudo ufw insert 1 allow from 172.28.0.0/16 to 172.18.0.1 port 3306 proto tcp comment 'macwell-seo backend to host mysql'
 ```
 
 5. Build images, run migrations (`000001`–`000005`), bootstrap initial admin, and start the stack:

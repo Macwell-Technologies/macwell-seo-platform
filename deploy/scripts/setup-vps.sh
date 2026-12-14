@@ -153,12 +153,12 @@ docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build
 if ! docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm --no-deps backend sh -c "nc -z -w 3 ${DOCKER_GATEWAY} 3306" >/dev/null 2>&1; then
   if [ "${DOCKER_GATEWAY}" != "host.docker.internal" ]; then
     echo "NOTICE: Container cannot reach ${DOCKER_GATEWAY}:3306 (likely blocked by UFW '3306/tcp DENY IN Anywhere')."
-    read -rp "Allow ONLY isolated subnet ${DOCKER_SUBNET} -> ${DOCKER_GATEWAY}:3306 in UFW? [y/N]: " ALLOW_UFW
+    read -rp "Insert UFW rule #1 allowing ONLY isolated subnet ${DOCKER_SUBNET} -> ${DOCKER_GATEWAY}:3306? [y/N]: " ALLOW_UFW
     if [[ "${ALLOW_UFW}" =~ ^[Yy]$ ]]; then
-      sudo ufw allow from "${DOCKER_SUBNET}" to "${DOCKER_GATEWAY}" port 3306 proto tcp comment 'macwell-seo backend to host mysql'
+      sudo ufw insert 1 allow from "${DOCKER_SUBNET}" to "${DOCKER_GATEWAY}" port 3306 proto tcp comment 'macwell-seo backend to host mysql'
     else
-      echo "Skipped UFW rule. Add manually before continuing:"
-      echo "  sudo ufw allow from ${DOCKER_SUBNET} to ${DOCKER_GATEWAY} port 3306 proto tcp comment 'macwell-seo backend to host mysql'"
+      echo "Skipped UFW rule. Insert above any '3306/tcp DENY' rule before continuing:"
+      echo "  sudo ufw insert 1 allow from ${DOCKER_SUBNET} to ${DOCKER_GATEWAY} port 3306 proto tcp comment 'macwell-seo backend to host mysql'"
       exit 1
     fi
   fi
