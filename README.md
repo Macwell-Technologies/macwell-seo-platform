@@ -1,2 +1,139 @@
-# macwell-seo-platform
-Open-source SEO automation and website optimization platform built for technical SEO audits, keyword intelligence, Google Search Console analytics, and AI-assisted content optimization.
+# Macwell SEO Platform
+
+Open-source SEO automation, technical audit, Search Console intelligence, and safe website optimization platform built by [Macwell Technologies](https://macwelltechnologies.com) for `https://macwelltechnologies.com`.
+
+> **Current Phase:** Phase 2 — Foundation (Core Go REST API, MySQL 8.0 migrations, Next.js JavaScript dashboard shell, Dockerfiles, Nginx template, and CI pipelines).
+
+## Overview
+
+Macwell SEO Platform is a modular monolith connecting technical SEO diagnostics, official Google Search Console / GA4 / PageSpeed Insights telemetry, keyword intelligence, internal linking, structured data validation, and safety-gated content publishing into a self-hosted open-source application.
+
+Core principles:
+- Official Google APIs and respectful `robots.txt`-aware crawling only.
+- Genuine telemetry, loading states, errors, and empty states (no fabricated search volumes, clicks, doorway pages, or spam links).
+- Reversible optimization workflows with manual approval by default (`AUTO_PUBLISH_ENABLED=false`) and immutable revision snapshots.
+
+## Features
+
+- **Phase 2 Foundation (Implemented):**
+  - Modular Go REST API (`chi/v5`), structured `log/slog` JSON logging, graceful shutdown, strict input validation, and OpenAPI 3.1 documentation.
+  - Argon2id authentication, DB-backed `HttpOnly` sessions, RBAC (`admin`, `editor`, `viewer`), activity audit logs, and AES-256-GCM encryption module for OAuth tokens.
+  - MySQL 8.0.46 compatible schema and embedded `golang-migrate` runner targeting a dedicated `macwell_seo` database.
+  - Responsive Next.js (JavaScript) + Tailwind CSS + Framer Motion admin dashboard with login, navigation shell, and genuine empty-state overview.
+  - Isolated Dockerfiles, Docker Compose blueprint, unenabled Nginx reverse proxy config, database backup/restore scripts, and GitHub Actions CI/security pipelines.
+- **Upcoming Phases:**
+  - **Phase 3:** Google Search Console OAuth, Search Analytics, Sitemaps, URL Inspection, optional GA4 & Business Profile.
+  - **Phase 4:** Polite SSRF-safe Go crawler, deterministic technical audits, keyword intelligence, PageSpeed Insights v5 audits.
+  - **Phase 5:** Optional LiteLLM optimization assistant, content planner, GitOps PR / signed override publisher, internal linking, JSON-LD validator, ethical backlink outreach tracker.
+  - **Phase 6:** Complete 17-page dashboard and configurable daily/weekly/monthly automation scheduler.
+  - **Phase 7:** Full E2E testing, security hardening, VPS deployment (`seo.macwelltechnologies.com`), monitoring, and rollback validation.
+
+## Architecture
+
+```text
+Internet (HTTPS :443)
+  └── Nginx Reverse Proxy (seo.macwelltechnologies.com)
+        ├── /api/* , /openapi.* , /healthz ──▶ Go Backend (:8086 internal)
+        │                                          └── Host MySQL 8.0 (:3306, DB: macwell_seo)
+        └── /* ────────────────────────────────▶ Next.js JS Frontend (:3021 internal)
+```
+
+See [docs/architecture.md](docs/architecture.md) for the full module structure.
+
+## Technology Stack
+
+- **Backend:** Go, `chi/v5`, `go-sql-driver/mysql`, `golang-migrate/v4`, `validator/v10`, `log/slog`, Argon2id, AES-256-GCM, OpenAPI 3.1.
+- **Frontend:** Next.js App Router (JavaScript), React, Tailwind CSS, Framer Motion, Lucide Icons.
+- **Database:** Existing MySQL 8.0 / MariaDB instance (`macwell_seo` database, least-privilege `macwell_seo_app` user).
+- **Infrastructure:** Docker, Docker Compose, Nginx reverse proxy, GitHub Actions (`go test`, `govulncheck`, `gosec`, ESLint, Vitest, Next.js build, Trivy, Gitleaks).
+
+## Screenshots
+
+*Screenshots will be added in Phase 6 after all 17 live dashboard screens are implemented.*
+
+## Installation
+
+### Prerequisites
+- Go `1.25+`
+- Node.js `22+` and `npm`
+- Existing MySQL `8.0+` (or compatible MariaDB instance for local dev)
+
+### 1. Clone and Configure
+```bash
+git clone https://github.com/Macwell-Technologies/macwell-seo-platform.git
+cd macwell-seo-platform
+cp .env.example .env
+```
+
+Generate cryptographic keys:
+```bash
+openssl rand -hex 32   # SESSION_SECRET
+openssl rand -hex 32   # TOKEN_ENCRYPTION_KEY (64 hex chars = 32 bytes)
+```
+
+### 2. Initialize Database Schema & Admin User
+```bash
+cd backend
+go run ./cmd/migrate up
+go run ./cmd/server --bootstrap-admin
+```
+*(Set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME`, and `BOOTSTRAP_ADMIN_PASSWORD` in `.env` before running `--bootstrap-admin`.)*
+
+## Configuration
+
+All runtime configuration is environment-driven via `.env` (never committed). See [.env.example](.env.example) for all placeholders:
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`: Connects to `macwell_seo`. Inside Docker on Linux, use `DB_HOST=host.docker.internal` with verified host gateway routing.
+- `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY`: Required cryptographic secrets; the backend fails fast if missing or weak in production.
+- `AUTO_PUBLISH_ENABLED`: Defaults to `false` globally.
+
+## API Setup
+
+OpenAPI 3.1 specification lives at [backend/openapi/openapi.yaml](backend/openapi/openapi.yaml) and is served by the API at:
+- `GET /api/v1/openapi.yaml`
+- `GET /api/v1/openapi.json`
+- `GET /healthz` and `GET /readyz`
+
+See [docs/api.md](docs/api.md) for authentication and endpoint details.
+
+## Development Instructions
+
+```bash
+# Run Go backend (port 8086)
+cd backend && go run ./cmd/server
+
+# Run Go unit & integration tests
+cd backend && go test -race ./...
+
+# Run Next.js JavaScript dashboard (port 3021)
+cd frontend && npm ci && npm run dev -- -p 3021
+
+# Run frontend lint, component tests & build
+cd frontend && npm run lint && npm test && npm run build
+```
+
+See [docs/database.md](docs/database.md) and [docs/deployment.md](docs/deployment.md) for database migrations, backups, and deployment details.
+
+## Security Notes
+
+- Never commit `.env` files, private SSH keys, credentials, or production database dumps.
+- Never expose MySQL (`3306`) or internal container ports publicly.
+- OAuth tokens are encrypted at rest with AES-256-GCM before storage.
+- Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+- [x] Phase 1: Inspection, Baseline SEO Audit & Architecture Plan
+- [x] Phase 2: Go + Next.js Foundation, MySQL Migrations, Docker & CI
+- [ ] Phase 3: Google Search Console, GA4, PSI & GBP Integrations
+- [ ] Phase 4: Technical SEO Crawler, Auditor & Keyword Intelligence
+- [ ] Phase 5: LiteLLM Optimizer, Content Planner, Internal Linking & Backlink Manager
+- [ ] Phase 6: Full 17-Page Dashboard & Automated Schedules
+- [ ] Phase 7: Production Readiness, VPS Deployment (`seo.macwelltechnologies.com`) & Rollback Validation
+
+## Contribution Guidelines
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before submitting pull requests.
+
+## License
+
+Original source code is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 Macwell Technologies`). Third-party packages retain their respective licenses; see [NOTICE](NOTICE).

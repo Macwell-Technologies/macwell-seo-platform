@@ -1,0 +1,26 @@
+Macwell SEO Platform
+Copyright (c) 2026 Macwell Technologies
+
+Original software written by Macwell Technologies is licensed under the MIT License (see LICENSE).
+
+This project uses open-source third-party software packages. Each third-party dependency retains its own license and copyright notices:
+
+Backend (Go):
+- github.com/go-chi/chi/v5 — MIT License
+- github.com/go-sql-driver/mysql — Mozilla Public License 2.0 (MPL-2.0)
+- github.com/golang-migrate/migrate/v4 — MIT License
+- github.com/go-playground/validator/v10 — MIT License
+- golang.org/x/crypto — BSD-3-Clause License
+- golang.org/x/time — BSD-3-Clause License
+- gopkg.in/yaml.v3 — MIT / Apache-2.0 License
+
+Frontend (JavaScript / Node.js):
+- next — MIT License
+- react / react-dom — MIT License
+- tailwindcss — MIT License
+- framer-motion — MIT License
+- lucide-react — ISC License
+
+Architectural & SEO Rule Reference:
+- SEOnaut (https://github.com/StJudeWasHere/seonaut) — MIT License (evaluated for Go SEO crawler architecture and audit rule taxonomy; not embedded directly).
+- Unlighthouse (https://github.com/harlan-zw/unlighthouse) — MIT License (evaluated for Lighthouse crawling; kept optional).

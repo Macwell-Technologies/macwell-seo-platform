@@ -1,0 +1,39 @@
+# Database Design & Operations (`macwell_seo`)
+
+## Design Principles
+
+- **Engine Compatibility:** Written strictly for MySQL 8.0.46 (`InnoDB`, `utf8mb4`, `utf8mb4_unicode_ci`).
+- **Index Safety:** Long URLs and query strings use deterministic `CHAR(64)` SHA-256 hash columns for unique constraints so composite indexes stay well below InnoDB's 3,072-byte limit.
+- **Data Isolation:** Uses a dedicated database (`macwell_seo`) and a dedicated least-privilege application account (`macwell_seo_app`). Never touches co-hosted databases or reuses credentials.
+
+## Migration Summary
+
+- `000001_init_auth_and_core`:
+  - `users`, `user_sessions`, `app_settings`, `activity_logs`, `sites`
+  - Seeds default `app_settings` (`auto_publish_enabled = false`) and target site entry placeholder.
+- `000002_init_seo_platform_tables`:
+  - Integrations: `oauth_connections`, `gsc_daily_metrics`, `gsc_sitemaps`, `gsc_url_inspections`, `ga4_daily_metrics`, `gbp_locations`
+  - Crawler & Audits: `crawl_runs`, `crawled_pages`, `crawl_links`, `seo_issues`, `structured_data_items`, `page_performance_metrics`
+  - Keywords & Content: `keyword_clusters`, `keywords`, `keyword_snapshots`, `service_pillars`, `content_briefs`, `content_calendar_items`, `optimization_proposals`, `content_revisions`
+  - Internal Links, Backlinks & Jobs: `internal_link_suggestions`, `backlink_opportunities`, `outreach_activities`, `backlink_records`, `job_schedules`, `job_runs`, `seo_reports`
+  - Seeds Macwell Technologies' real service categories (`service_pillars`).
+
+## Running Migrations
+
+```bash
+cd backend
+go run ./cmd/migrate up
+go run ./cmd/migrate version
+```
+
+To roll back one migration in development:
+```bash
+cd backend
+go run ./cmd/migrate down 1
+```
+
+## Backup & Restoration
+
+Scripts live under `deploy/scripts/`:
+- `backup-db.sh`: Creates timestamped `.sql.gz` + `.sha256` backups using `mysqldump --single-transaction --routines --triggers`.
+- `restore-db.sh`: Verifies checksum and restores into target database after explicit confirmation.
