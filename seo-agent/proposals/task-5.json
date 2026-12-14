@@ -1,0 +1,15 @@
+{
+  "action_category": "metadata_fix",
+  "affected_urls": [
+    "https://macwelltechnologies.com/",
+    "https://macwelltechnologies.com/services"
+  ],
+  "evidence": "Extracted document size=318581 bytes (\u003e 256000 bytes)",
+  "generated_at": "2026-12-14T12:39:13Z",
+  "recommendation": "Oversized HTML documents slow network transfer, DOM parsing, and hydration.",
+  "risk_level": "low",
+  "rollback_plan": "Revert isolated Git branch/PR addressing PERF_LARGE_HTML without affecting unrelated commits",
+  "site_domain": "macwelltechnologies.com",
+  "task_id": 5,
+  "title": "Resolve Large HTML document payload (311 KB) (2 page(s))"
+}
