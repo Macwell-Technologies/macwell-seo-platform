@@ -3,11 +3,11 @@ import Image from "next/image";
 export function PageSkeleton() {
   return (
     <div className="flex min-h-screen bg-[#f7f8fc]" aria-busy="true" aria-live="polite" aria-label="Loading page">
-      {/* Dark Navy Sidebar Skeleton */}
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-900 bg-[#0B1220] lg:flex">
-        <div className="flex h-16 items-center border-b border-white/10 px-5">
+      {/* Crisp Light Sidebar Skeleton */}
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+        <div className="flex h-16 items-center border-b border-slate-200 px-5">
           <Image
-            src="/brand/macwell-logo-color-on-dark.svg"
+            src="/brand/macwell-logo-color-on-light.svg"
             alt="Macwell Technologies"
             width={168}
             height={59}
@@ -18,10 +18,10 @@ export function PageSkeleton() {
         <div className="space-y-6 p-4">
           {[4, 4, 5, 5].map((rows, groupIdx) => (
             <div key={groupIdx} className="space-y-2">
-              <div className="h-3 w-24 animate-pulse rounded bg-white/15" />
+              <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
               <div className="space-y-1.5">
                 {Array.from({ length: rows }).map((_, rowIdx) => (
-                  <div key={rowIdx} className="h-8 w-full animate-pulse rounded-lg bg-white/10" />
+                  <div key={rowIdx} className="h-8 w-full animate-pulse rounded-lg bg-slate-100" />
                 ))}
               </div>
             </div>

@@ -48,8 +48,8 @@ export function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0B1220] via-[#101B33] to-[#0B1220] px-4 py-12">
-      <MotionSection className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-xl">
+    <div className="flex min-h-screen items-center justify-center bg-[#f7f8fc] px-4 py-12">
+      <MotionSection className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="space-y-3 border-b border-slate-100 pb-5">
           <Image
             src="/brand/macwell-logo-color-on-light.svg"

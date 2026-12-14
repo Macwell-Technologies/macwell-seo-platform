@@ -83,12 +83,12 @@ function SidebarLinks({ pathname, onNavigate }) {
                     className={`group flex items-center justify-between rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
                       isCurrent
                         ? "bg-[#2F5BFF] text-white shadow-xs"
-                        : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-[#0B1220]"
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
                       <Icon
-                        className={`h-4 w-4 shrink-0 ${isCurrent ? "text-white" : "text-slate-400 group-hover:text-white"}`}
+                        className={`h-4 w-4 shrink-0 ${isCurrent ? "text-white" : "text-slate-400 group-hover:text-[#2F5BFF]"}`}
                         aria-hidden="true"
                       />
                       <span className="truncate">{item.label}</span>
@@ -125,11 +125,11 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
   return (
     <div className="flex min-h-screen bg-[#f7f8fc] text-[#0b1220]">
       {/* Desktop Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col border-r border-slate-900 bg-[#0B1220] text-white lg:flex">
-        <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
+      <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col border-r border-slate-200 bg-white text-[#0B1220] lg:flex">
+        <div className="flex h-16 shrink-0 items-center border-b border-slate-200 px-5">
           <Link href="/" className="flex items-center focus:outline-none">
             <Image
-              src="/brand/macwell-logo-color-on-dark.svg"
+              src="/brand/macwell-logo-color-on-light.svg"
               alt="Macwell Technologies"
               width={168}
               height={59}
@@ -139,9 +139,9 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
           </Link>
         </div>
         <SidebarLinks pathname={pathname} />
-        <div className="shrink-0 border-t border-white/10 px-4 py-3 text-xs text-slate-400">
-          <p className="font-semibold text-white">SEO Control Center</p>
-          <p className="mt-0.5 truncate text-slate-400">{targetDomain}</p>
+        <div className="shrink-0 border-t border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+          <p className="font-semibold text-[#0B1220]">SEO Control Center</p>
+          <p className="mt-0.5 truncate text-slate-500">{targetDomain}</p>
         </div>
       </aside>
 
@@ -149,13 +149,13 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-950/35 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#0B1220] text-white shadow-xl">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white text-[#0B1220] shadow-xl">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-5">
               <Image
-                src="/brand/macwell-logo-color-on-dark.svg"
+                src="/brand/macwell-logo-color-on-light.svg"
                 alt="Macwell Technologies"
                 width={156}
                 height={55}
@@ -164,7 +164,7 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#0B1220]"
                 aria-label="Close navigation menu"
               >
                 <X className="h-5 w-5" />
