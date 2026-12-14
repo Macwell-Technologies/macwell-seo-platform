@@ -104,10 +104,10 @@ jobs:
           fi
           unset MYSQL_PWD DB_PASSWORD SESSION_SECRET TOKEN_ENCRYPTION_KEY GITHUB_TOKEN WEBSITE_REPO_TOKEN LITELLM_API_KEY GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_PSI_API_KEY
 
-          docker compose -p macwell-seo -f deploy/docker-compose.yml config -q
-          docker compose -p macwell-seo -f deploy/docker-compose.yml build backend frontend
-          docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
-          docker compose -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml config -q
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build backend frontend
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
 
           chmod +x deploy/scripts/verify-deployment.sh
           ./deploy/scripts/verify-deployment.sh

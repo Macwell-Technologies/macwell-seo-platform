@@ -146,11 +146,11 @@ echo "MySQL schema ${DB_NAME} and least-privilege user ${DB_USER} verified witho
 echo "=== 6. Build Images & Verify Container-to-MySQL Connectivity ==="
 mkdir -p "${APP_DIR}/backups" "${APP_DIR}/logs"
 chmod 700 "${APP_DIR}/backups" "${APP_DIR}/logs"
-docker compose -p macwell-seo -f deploy/docker-compose.yml config -q
-docker compose -p macwell-seo -f deploy/docker-compose.yml build backend frontend
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml config -q
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build backend frontend
 
 # Ensure isolated network exists and verify firewall allows 172.28.0.0/16 -> host MySQL listener only
-if ! docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm --no-deps backend sh -c "nc -z -w 3 ${DOCKER_GATEWAY} 3306" >/dev/null 2>&1; then
+if ! docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm --no-deps backend sh -c "nc -z -w 3 ${DOCKER_GATEWAY} 3306" >/dev/null 2>&1; then
   if [ "${DOCKER_GATEWAY}" != "host.docker.internal" ]; then
     echo "NOTICE: Container cannot reach ${DOCKER_GATEWAY}:3306 (likely blocked by UFW '3306/tcp DENY IN Anywhere')."
     read -rp "Allow ONLY isolated subnet ${DOCKER_SUBNET} -> ${DOCKER_GATEWAY}:3306 in UFW? [y/N]: " ALLOW_UFW
@@ -165,9 +165,9 @@ if ! docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm --no-de
 fi
 
 echo "=== 7. Run Migrations, Bootstrap Admin & Start Isolated Stack ==="
-docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
-docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/server --bootstrap-admin
-docker compose -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/server --bootstrap-admin
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
 
 echo "=== 8. Verify Containers & Run Smoke Checks ==="
 chmod +x deploy/scripts/verify-deployment.sh

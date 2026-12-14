@@ -9,8 +9,13 @@ BACKEND_PORT="${BACKEND_PORT:-8086}"
 FRONTEND_PORT="${FRONTEND_PORT:-3021}"
 DOMAIN="${DOMAIN:-seo.macwelltechnologies.com}"
 
+ENV_FILE_ARGS=()
+if [ -f .env ]; then
+  ENV_FILE_ARGS=(--env-file .env)
+fi
+
 echo "=== 1. Container Health (macwell-seo Compose stack only) ==="
-docker compose -p macwell-seo -f deploy/docker-compose.yml ps
+docker compose "${ENV_FILE_ARGS[@]}" -p macwell-seo -f deploy/docker-compose.yml ps
 
 for i in $(seq 1 30); do
   if curl -fsS "http://127.0.0.1:${BACKEND_PORT}/readyz" >/dev/null 2>&1; then
@@ -33,7 +38,7 @@ if [ "${HTTP_CODE}" != "200" ]; then
 fi
 
 echo "=== 4. Migration Version & Seeded Tables Check ==="
-docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate version || true
+docker compose "${ENV_FILE_ARGS[@]}" -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate version || true
 
 echo "=== 5. Public HTTPS Check (if Nginx/TLS already configured) ==="
 if getent ahosts "${DOMAIN}" >/dev/null 2>&1; then

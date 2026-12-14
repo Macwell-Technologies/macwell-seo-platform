@@ -123,11 +123,11 @@ sudo ufw allow from 172.28.0.0/16 to 172.18.0.1 port 3306 proto tcp comment 'mac
 ```bash
 cd /opt/macwell-seo-platform
 mkdir -p backups logs && chmod 700 backups logs
-docker compose -p macwell-seo -f deploy/docker-compose.yml config -q
-docker compose -p macwell-seo -f deploy/docker-compose.yml build backend frontend
-docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
-docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/server --bootstrap-admin
-docker compose -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml config -q
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build backend frontend
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/server --bootstrap-admin
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
 ```
 
 ---
@@ -187,7 +187,7 @@ Apply `.env` changes safely:
 
 ```bash
 cd /opt/macwell-seo-platform
-docker compose -p macwell-seo -f deploy/docker-compose.yml up -d backend
+docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml up -d backend
 bash deploy/scripts/verify-deployment.sh
 ```
 
