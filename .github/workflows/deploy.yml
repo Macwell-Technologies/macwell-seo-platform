@@ -89,20 +89,22 @@ jobs:
           PREV_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo 'none')"
           echo "${PREV_COMMIT}" > .last_deploy_commit
 
-          git fetch origin main --prune
-          git checkout main
-          git pull --ff-only origin main
+          git fetch origin main --prune < /dev/null
+          git checkout main < /dev/null
+          git pull --ff-only origin main < /dev/null
+          echo "Deploying commit $(git rev-parse --short HEAD)..."
 
           # Capture pre-migration DB backup cleanly without sourcing .env or printing secrets
           if command -v mysqldump >/dev/null 2>&1; then
-            BACKUP_DIR="${APP_DIR}/backups" ENV_FILE="${APP_DIR}/.env" ./deploy/scripts/backup-db.sh || true
+            BACKUP_DIR="${APP_DIR}/backups" ENV_FILE="${APP_DIR}/.env" ./deploy/scripts/backup-db.sh < /dev/null || true
           fi
 
-          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml config -q
-          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build backend frontend
-          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
-          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml config -q < /dev/null
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build backend frontend < /dev/null
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml run --rm -T backend /app/migrate up < /dev/null
+          docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml up -d --force-recreate --remove-orphans < /dev/null
 
           chmod +x deploy/scripts/verify-deployment.sh
-          ./deploy/scripts/verify-deployment.sh
+          ./deploy/scripts/verify-deployment.sh < /dev/null
+          echo "Live deployment verification finished for commit $(git rev-parse --short HEAD)."
           REMOTE
