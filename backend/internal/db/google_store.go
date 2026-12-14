@@ -327,14 +327,16 @@ func (s *MySQLStore) UpdateOAuthTokens(ctx context.Context, connID uint64, acces
 }
 
 func (s *MySQLStore) UpdateOAuthProperty(ctx context.Context, siteID uint64, provider, propertyURI string) error {
-	const q = `UPDATE oauth_connections SET property_uri = ? WHERE site_id = ? AND provider = ?`
-	res, err := s.db.ExecContext(ctx, q, propertyURI, siteID, provider)
-	if err != nil {
-		return fmt.Errorf("update oauth property: %w", err)
+	var exists int
+	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM oauth_connections WHERE site_id = ? AND provider = ? LIMIT 1`, siteID, provider).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("check oauth connection: %w", err)
 	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return ErrNotFound
+	const q = `UPDATE oauth_connections SET property_uri = ? WHERE site_id = ? AND provider = ?`
+	if _, err := s.db.ExecContext(ctx, q, propertyURI, siteID, provider); err != nil {
+		return fmt.Errorf("update oauth property: %w", err)
 	}
 	return nil
 }
