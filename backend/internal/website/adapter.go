@@ -47,16 +47,23 @@ var KnownNextJSTSSEOFiles = []string{
 }
 
 var websiteFacingCategories = map[string]bool{
-	"meta_title":          true,
-	"meta_description":    true,
-	"image_alt":           true,
-	"internal_link":       true,
-	"structured_data":     true,
-	"canonical_update":    true,
-	"redirect_change":     true,
-	"content_improvement": true,
-	"sitemap_update":      true,
-	"heading_hierarchy":   true,
+	"meta_title":              true,
+	"meta_description":        true,
+	"metadata_fix":            true,
+	"image_alt":               true,
+	"internal_link":           true,
+	"broken_internal_link":    true,
+	"structured_data":         true,
+	"json_ld_syntax":          true,
+	"canonical_update":        true,
+	"canonical_change":        true,
+	"redirect_change":         true,
+	"content_improvement":     true,
+	"content_factual_clarity": true,
+	"competitor_content_gap":  true,
+	"sitemap_update":          true,
+	"sitemap_fix":             true,
+	"heading_hierarchy":       true,
 }
 
 // Status reports live inspection and readiness of the separate website repository adapter.
