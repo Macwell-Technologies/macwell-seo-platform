@@ -56,7 +56,7 @@ func DefaultEndpoints() Endpoints {
 		OAuthExchangeURL: "https://oauth2.googleapis.com/token",
 		RevokeURL:        "https://oauth2.googleapis.com/revoke",
 		UserInfoURL:      "https://www.googleapis.com/oauth2/v2/userinfo",
-		WebmastersAPI:    "https://www.googleapis.com/webmasters/v3",
+		WebmastersAPI:    "https://searchconsole.googleapis.com/webmasters/v3",
 		SearchConsole:    "https://searchconsole.googleapis.com/v1",
 		GA4AdminAPI:      "https://analyticsadmin.googleapis.com/v1beta",
 		GA4DataAPI:       "https://analyticsdata.googleapis.com/v1beta",
@@ -106,6 +106,22 @@ type googleAPIError struct {
 }
 
 func (e *googleAPIError) Error() string {
+	var parsed struct {
+		Error struct {
+			Status  string `json:"status"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(e.Body), &parsed) == nil && strings.TrimSpace(parsed.Error.Message) != "" {
+		msg := strings.TrimSpace(parsed.Error.Message)
+		if len(msg) > 240 {
+			msg = msg[:240]
+		}
+		if parsed.Error.Status != "" {
+			return fmt.Sprintf("google api status %d (%s): %s", e.Status, parsed.Error.Status, msg)
+		}
+		return fmt.Sprintf("google api status %d: %s", e.Status, msg)
+	}
 	return fmt.Sprintf("google api status %d", e.Status)
 }
 

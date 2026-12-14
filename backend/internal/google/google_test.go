@@ -499,3 +499,17 @@ func TestGSCGA4AndGBPCapabilitySync(t *testing.T) {
 		t.Fatalf("expected ErrPendingApproval for GBP 0 QPM, got res=%+v err=%v", gbpRes, err)
 	}
 }
+
+func TestDefaultEndpointsAndGoogleErrorFormatting(t *testing.T) {
+	ep := DefaultEndpoints()
+	if ep.WebmastersAPI != "https://searchconsole.googleapis.com/webmasters/v3" {
+		t.Fatalf("expected official searchconsole.googleapis.com base URL, got %q", ep.WebmastersAPI)
+	}
+	err := (&googleAPIError{
+		Status: 403,
+		Body:   `{"error":{"code":403,"message":"Google Search Console API has not been used in project","status":"PERMISSION_DENIED"}}`,
+	}).Error()
+	if !strings.Contains(err, "PERMISSION_DENIED") || !strings.Contains(err, "Google Search Console API") {
+		t.Fatalf("expected parsed google error summary, got %q", err)
+	}
+}
