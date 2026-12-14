@@ -1,0 +1,96 @@
+package queue
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/executor"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
+)
+
+type fakeQueueStore struct {
+	db.Store
+	tasks           []db.AgentTaskRecord
+	attempts        []db.AgentTaskAttemptRecord
+	recoverCalled   bool
+	claimCalls      atomic.Int32
+	finishedStatus  string
+	finishedBackoff uint32
+}
+
+func (f *fakeQueueStore) RecoverExpiredAgentLocks(ctx context.Context, now time.Time) (int64, error) {
+	f.recoverCalled = true
+	return 1, nil
+}
+
+func (f *fakeQueueStore) ClaimDueAgentTasks(ctx context.Context, workerID string, now time.Time, lease time.Duration, limit int) ([]db.AgentTaskRecord, error) {
+	if f.claimCalls.Add(1) > 1 {
+		return nil, nil
+	}
+	for i := range f.tasks {
+		f.tasks[i].AttemptCount++
+		f.tasks[i].Status = "running"
+	}
+	return f.tasks, nil
+}
+
+func (f *fakeQueueStore) RecordTaskAttemptStart(ctx context.Context, taskID uint64, attempt uint8, workerID string) (uint64, error) {
+	f.attempts = append(f.attempts, db.AgentTaskAttemptRecord{ID: uint64(len(f.attempts) + 1), TaskID: taskID, AttemptNumber: attempt})
+	return uint64(len(f.attempts)), nil
+}
+
+func (f *fakeQueueStore) FinishTaskAttemptAndUpdateTask(ctx context.Context, attemptID, taskID uint64, attemptStatus, taskStatus string, backoffSec uint32, nextAttempt *time.Time, errMsg, detailsJSON string) error {
+	f.finishedStatus = taskStatus
+	f.finishedBackoff = backoffSec
+	for i := range f.tasks {
+		if f.tasks[i].ID == taskID {
+			f.tasks[i].Status = taskStatus
+		}
+	}
+	return nil
+}
+
+func (f *fakeQueueStore) CountRecentGitHubChanges(ctx context.Context, siteID uint64, since time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (f *fakeQueueStore) CreateAgentApproval(ctx context.Context, in db.AgentApprovalInput) (db.AgentApprovalRecord, error) {
+	return db.AgentApprovalRecord{ID: 1, SiteID: in.SiteID, TaskID: in.TaskID, ApprovalNonce: in.ApprovalNonce, Status: "pending"}, nil
+}
+
+func (f *fakeQueueStore) InsertAgentDecision(ctx context.Context, in db.AgentDecisionInput) error {
+	return nil
+}
+
+func (f *fakeQueueStore) UpdateAgentTaskStatus(ctx context.Context, taskID uint64, status, lastError string) error {
+	f.finishedStatus = status
+	return nil
+}
+
+func TestQueueRecoveryAndProcessing(t *testing.T) {
+	store := &fakeQueueStore{
+		tasks: []db.AgentTaskRecord{
+			{ID: 10, SiteID: 1, ActionCategory: "meta_title", Title: "Fix title", RiskLevel: "low", Status: "queued", MaxAttempts: 3},
+		},
+	}
+	exec := executor.New(config.Config{AutoPublishEnabled: false}, store, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	q := New(store, exec, "test-worker", slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	rec, err := q.RecoverExpiredLocks(context.Background())
+	if err != nil || rec != 1 || !store.recoverCalled {
+		t.Fatalf("expected RecoverExpiredLocks=1, got %d err=%v", rec, err)
+	}
+
+	n, err := q.ProcessPending(context.Background(), db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com"}, db.AgentConfigRecord{SiteID: 1, Enabled: true}, 2)
+	if err != nil || n != 1 {
+		t.Fatalf("expected ProcessPending to process 1 task cleanly, got n=%d err=%v", n, err)
+	}
+	if store.finishedStatus != "awaiting_approval" {
+		t.Fatalf("expected manual kill-switch to move task to awaiting_approval, got %q", store.finishedStatus)
+	}
+}

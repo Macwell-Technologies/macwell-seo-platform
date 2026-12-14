@@ -16,6 +16,8 @@ Macwell SEO Platform follows a **modular monolith** architecture split cleanly i
    - `internal/keywords`: Search Console + crawl + Macwell service pillar keyword intelligence engine producing transparent opportunity scores without fabricated search volumes.
    - `internal/pagespeed`: Serialized, 6h-cached PageSpeed Insights v5 client strictly separating CrUX field metrics from Lighthouse lab diagnostics.
    - `internal/intelligence`: Unified multi-signal prioritization engine (`seo_opportunities`) and SSRF-protected public competitor page comparison.
+   - `internal/github`: Organization repository-scoped GitHub REST adapter (`Macwell-Technologies/macwell-seo-platform`), branch/PR workflows, CI check-run polling, and diff/secret scanning.
+   - `internal/agent`: Persistent background supervisor (`supervisor.go`), `Asia/Kolkata` scheduler (`scheduler/`), DB-leased task queue with backoff (`queue/`), deterministic evidence-backed planner (`planner/`), centralized policy & prompt-injection guard (`policy/`), controlled execution & single-use approval verifier (`executor/`), optional budget-capped LiteLLM adapter (`llm/`), and SSRF-safe live monitor/learning evaluator (`monitor/`).
    - `internal/api`: `chi/v5` HTTP router, security headers, CORS, IP rate limiting, request validation, uniform error envelopes, health checks, and OpenAPI 3.1 endpoints.
 
 2. **Next.js Frontend (`frontend/`):**

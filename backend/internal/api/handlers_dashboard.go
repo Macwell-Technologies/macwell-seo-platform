@@ -49,6 +49,14 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.GooglePSIAPIKey != "" {
 		psiStatus = "configured"
 	}
+	litellmStatus := "optional_not_configured"
+	if s.cfg.LiteLLMConfigured() {
+		litellmStatus = "configured"
+	}
+	ghStatus := "not_configured"
+	if s.cfg.GitHubConfigured() {
+		ghStatus = "configured"
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"overview":                metrics,
@@ -60,7 +68,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			"google_analytics_4":    ga4Status,
 			"google_business":       gbpStatus,
 			"pagespeed_insights":    psiStatus,
-			"litellm":               "optional_not_configured",
+			"litellm":               litellmStatus,
+			"github":                ghStatus,
 		},
 	})
 }

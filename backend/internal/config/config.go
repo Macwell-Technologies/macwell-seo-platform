@@ -44,6 +44,28 @@ type Config struct {
 	GoogleOAuthClientSecret string
 	GoogleOAuthRedirectURL  string
 	GooglePSIAPIKey         string
+	AgentEnabled            bool
+	AgentTimezone           string
+	AgentWorkerConcurrency  int
+	AgentPollInterval       time.Duration
+	AgentMemoryLimitMB      int
+	AgentCPULoadLimit       float64
+	AgentMaxQueueSize       int
+	GitHubToken             string
+	GitHubOwner             string
+	GitHubRepo              string
+	GitHubBaseBranch        string
+	GitHubAPIBaseURL        string
+	GitHubPROnly            bool
+	WebsiteRepoPath         string
+	LiteLLMBaseURL          string
+	LiteLLMAPIKey           string
+	LiteLLMModel            string
+	LiteLLMFallbackModel    string
+	LiteLLMTimeout          time.Duration
+	LiteLLMMaxTokens        int
+	LiteLLMDailyTokenBudget int
+	LiteLLMDailyCostBudget  float64
 }
 
 // Load reads environment variables (optionally loading a local .env file outside production)
@@ -87,6 +109,28 @@ func Load() (Config, error) {
 		GoogleOAuthClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET")),
 		GoogleOAuthRedirectURL:  getEnvDefault("GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8086/api/v1/integrations/google/callback"),
 		GooglePSIAPIKey:         strings.TrimSpace(os.Getenv("GOOGLE_PSI_API_KEY")),
+		AgentEnabled:            getEnvBool("AGENT_ENABLED", true),
+		AgentTimezone:           getEnvDefault("AGENT_TIMEZONE", "Asia/Kolkata"),
+		AgentWorkerConcurrency:  getEnvInt("AGENT_WORKER_CONCURRENCY", 2),
+		AgentPollInterval:       time.Duration(getEnvInt("AGENT_POLL_INTERVAL_SECONDS", 15)) * time.Second,
+		AgentMemoryLimitMB:      getEnvInt("AGENT_MEMORY_LIMIT_MB", 750),
+		AgentCPULoadLimit:       getEnvFloat("AGENT_CPU_LOAD_LIMIT", 3.2),
+		AgentMaxQueueSize:       getEnvInt("AGENT_MAX_QUEUE_SIZE", 200),
+		GitHubToken:             strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),
+		GitHubOwner:             getEnvDefault("GITHUB_OWNER", "Macwell-Technologies"),
+		GitHubRepo:              getEnvDefault("GITHUB_REPO", "macwell-seo-platform"),
+		GitHubBaseBranch:        getEnvDefault("GITHUB_BASE_BRANCH", "main"),
+		GitHubAPIBaseURL:        getEnvDefault("GITHUB_API_BASE_URL", "https://api.github.com"),
+		GitHubPROnly:            getEnvBool("GITHUB_PR_ONLY", true),
+		WebsiteRepoPath:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_PATH")),
+		LiteLLMBaseURL:          strings.TrimSpace(os.Getenv("LITELLM_BASE_URL")),
+		LiteLLMAPIKey:           strings.TrimSpace(os.Getenv("LITELLM_API_KEY")),
+		LiteLLMModel:            strings.TrimSpace(os.Getenv("LITELLM_MODEL")),
+		LiteLLMFallbackModel:    strings.TrimSpace(os.Getenv("LITELLM_FALLBACK_MODEL")),
+		LiteLLMTimeout:          time.Duration(getEnvInt("LITELLM_TIMEOUT_SECONDS", 30)) * time.Second,
+		LiteLLMMaxTokens:        getEnvInt("LITELLM_MAX_TOKENS", 1200),
+		LiteLLMDailyTokenBudget: getEnvInt("LITELLM_DAILY_TOKEN_BUDGET", 100000),
+		LiteLLMDailyCostBudget:  getEnvFloat("LITELLM_DAILY_COST_BUDGET_USD", 5.0),
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -180,12 +224,31 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("google_oauth_configured", c.GoogleOAuthConfigured()),
 		slog.String("google_oauth_client_secret", "[REDACTED]"),
 		slog.String("google_psi_api_key", "[REDACTED]"),
+		slog.Bool("agent_enabled", c.AgentEnabled),
+		slog.String("agent_timezone", c.AgentTimezone),
+		slog.Int("agent_worker_concurrency", c.AgentWorkerConcurrency),
+		slog.Bool("github_configured", c.GitHubConfigured()),
+		slog.String("github_repo", c.GitHubOwner+"/"+c.GitHubRepo),
+		slog.String("github_token", "[REDACTED]"),
+		slog.Bool("litellm_configured", c.LiteLLMConfigured()),
+		slog.String("litellm_model", c.LiteLLMModel),
+		slog.String("litellm_api_key", "[REDACTED]"),
 	)
 }
 
 // GoogleOAuthConfigured returns true when client ID, client secret, and redirect URL are present.
 func (c Config) GoogleOAuthConfigured() bool {
 	return c.GoogleOAuthClientID != "" && c.GoogleOAuthClientSecret != "" && c.GoogleOAuthRedirectURL != ""
+}
+
+// GitHubConfigured returns true when a repository-scoped token, owner, and repo are present.
+func (c Config) GitHubConfigured() bool {
+	return c.GitHubToken != "" && c.GitHubOwner != "" && c.GitHubRepo != ""
+}
+
+// LiteLLMConfigured returns true when base URL, API key, and model alias are present.
+func (c Config) LiteLLMConfigured() bool {
+	return c.LiteLLMBaseURL != "" && c.LiteLLMAPIKey != "" && c.LiteLLMModel != ""
 }
 
 func loadLocalDotEnv() error {

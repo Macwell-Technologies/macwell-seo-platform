@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: Macwell SEO Platform API
-  version: 0.4.0
+  version: 0.5.0
   description: >
-    REST API for Macwell SEO Platform — Phases 2, 3 & 4 covering authentication,
+    REST API for Macwell SEO Platform — Phases 2–5 covering authentication,
     health probes, site registry, overview metrics, activity logs, official Google integrations
     (Search Console, optional GA4, capability-gated Business Profile), safe SSRF-protected crawling,
-    deterministic technical SEO auditing, keyword intelligence, PageSpeed Insights v5, and prioritized opportunities.
+    deterministic technical SEO auditing, keyword intelligence, PageSpeed Insights v5, prioritized opportunities,
+    and the persistent Autonomous SEO Agent (IST scheduler, task queue, policy/approvals, GitHub PRs, and optional LiteLLM).
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -549,6 +550,193 @@ paths:
       responses:
         "200":
           description: Competitor comparison snapshot
+  /api/v1/agent/status:
+    get:
+      summary: Persistent autonomous agent status, heartbeat, queue counts, and schedule overview
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Autonomous agent runtime telemetry
+  /api/v1/agent/health:
+    get:
+      summary: Worker heartbeat, heap memory, and CPU load pressure metrics
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Worker health metrics
+  /api/v1/agent/config:
+    get:
+      summary: Get per-site autonomous agent policy and resource limits
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Agent configuration
+    patch:
+      summary: Update per-site autonomous agent policy (admin only)
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated configuration
+  /api/v1/agent/schedules:
+    get:
+      summary: List persistent Asia/Kolkata scheduled agent jobs
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Scheduled jobs list
+  /api/v1/agent/schedules/executions:
+    get:
+      summary: List scheduled job execution history
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Execution history
+  /api/v1/agent/schedules/{id}:
+    patch:
+      summary: Enable or disable a scheduled job (admin only)
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated schedule
+  /api/v1/agent/schedules/{id}/run:
+    post:
+      summary: Trigger immediate administrator run of a scheduled job
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Execution record
+  /api/v1/agent/tasks:
+    get:
+      summary: List persistent autonomous agent task queue
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Paginated tasks
+    post:
+      summary: Enqueue a bounded SEO task subject to centralized risk policy
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Enqueued task
+  /api/v1/agent/tasks/{id}:
+    get:
+      summary: Get task details and retry attempt history
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Task details
+  /api/v1/agent/tasks/{id}/cancel:
+    post:
+      summary: Cancel a queued or pending task
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Cancelled task
+  /api/v1/agent/plans:
+    get:
+      summary: List SEO improvement plans
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Plans list
+  /api/v1/agent/plans/generate:
+    post:
+      summary: Run evidence-backed planner to generate deduplicated tasks
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Plan generation summary
+  /api/v1/agent/decisions:
+    get:
+      summary: List auditable agent decisions separating observed facts, heuristics, and AI suggestions
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Decision audit log
+  /api/v1/agent/approvals:
+    get:
+      summary: List pending and historical approval requests
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Approvals list
+  /api/v1/agent/approvals/{id}/decide:
+    post:
+      summary: Approve or reject a pending change request (admin only, replay-protected)
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Decision recorded
+  /api/v1/agent/changes:
+    get:
+      summary: List GitHub PR change executions, CI checks, deployment statuses, and learning impacts
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Changes and impact evaluations
+  /api/v1/agent/changes/verify:
+    post:
+      summary: Verify pending CI checks, GitHub deployments, and post-deploy URL health
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Verification summary
+  /api/v1/agent/github/status:
+    get:
+      summary: Inspect authorized organization GitHub repository connectivity
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Non-sensitive repository connection status
+  /api/v1/agent/llm/status:
+    get:
+      summary: Inspect optional LiteLLM configuration and daily token budget status
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Non-sensitive LiteLLM configuration and usage
 components:
   securitySchemes:
     sessionCookie:

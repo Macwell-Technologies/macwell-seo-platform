@@ -23,3 +23,10 @@
 - Independently validates every redirect hop against scheme, port, host allowlist, and public IP rules (max 5 hops, circular redirect loop detection).
 - Explicitly sets `Transport.Proxy = nil` to disable ambient proxy inheritance, caps wire + decompressed gzip response bytes (`5 MiB`), restricts accepted MIME types, and enforces strict request timeouts.
 - Respects `robots.txt`, `Crawl-delay`, `Retry-After`, and `429`/`503` host backoff, using passive HTML5 parsing without headless browser execution.
+
+## 5. Autonomous Agent, GitHub, and Prompt-Injection Guardrails
+- **Centralized Policy & Approval Replay Prevention:** Every task passes through `internal/agent/policy` before execution. High-risk or unrecognized categories (`delete_page`, `db_migration`, `dns_change`, `nginx_change`, `firewall_change`, `auth_change`, etc.) unconditionally require explicit `admin` approval. Approvals use CSPRNG nonces consumed atomically (`status = 'approved' -> 'consumed'`).
+- **Authorized Org Repository Scope & Diff Checks:** `internal/github` rejects any owner/repo differing from `GITHUB_OWNER/GITHUB_REPO` (`Macwell-Technologies/macwell-seo-platform`), blocks direct writes to `main`/`master` or forks, forbids force-pushes, blocks paths under `.env`, `.github/`, `deploy/`, `backend/migrations/`, `auth/`, `crypto/`, `policy/`, and rejects patches matching secret patterns.
+- **No Arbitrary Shell Execution:** All GitHub commits/PRs run over authenticated REST APIs cleanly without executing arbitrary local shell commands.
+- **Prompt Injection Defense:** External HTML, competitor pages, and API strings pass through `policy.SanitizeUntrustedContent` and `<untrusted_data>` delimiters before any optional LiteLLM call; LiteLLM outputs cannot modify system policy or grant permissions.
+- **Credential Redaction:** `Config.LogValue()` redacts `GITHUB_TOKEN` and `LITELLM_API_KEY`; API handlers never return tokens or raw credentials to browser JavaScript.

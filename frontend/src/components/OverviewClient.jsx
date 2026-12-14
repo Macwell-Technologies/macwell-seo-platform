@@ -14,6 +14,7 @@ const INTEGRATION_LABELS = [
   { key: "google_analytics_4", label: "Google Analytics 4 (Optional)", phase: "Phase 3" },
   { key: "google_business", label: "Google Business Profile (Gated)", phase: "Phase 3" },
   { key: "pagespeed_insights", label: "PageSpeed Insights v5", phase: "Phase 4" },
+  { key: "github", label: "GitHub Repository Automation", phase: "Phase 5" },
   { key: "litellm", label: "LiteLLM Optimizer (Optional)", phase: "Phase 5" },
 ];
 

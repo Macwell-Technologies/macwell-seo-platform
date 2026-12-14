@@ -392,6 +392,59 @@ export function IntegrationsClient({ initialData, initialError = "", userRole = 
           })}
         </MotionSection>
       )}
+
+      <MotionSection className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">GitHub Repository Automation</h2>
+              <p className="mt-1 text-xs text-slate-500">Organization repo {data?.github_repo || "Macwell-Technologies/macwell-seo-platform"}</p>
+            </div>
+            <StatusPill tone={data?.github_configured ? "success" : "neutral"}>
+              {data?.github_configured ? "Configured" : "Setup Required"}
+            </StatusPill>
+          </div>
+          <p className="mt-3 text-xs text-slate-600">
+            {data?.github_configured
+              ? `Token configured on server (${data?.github_pr_only !== false ? "PR-only protected workflow" : "branch workflow"}). Tokens remain redacted from browser responses.`
+              : "Set GITHUB_TOKEN, GITHUB_OWNER, and GITHUB_REPO in server environment to enable isolated branch and pull-request execution."}
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">LiteLLM Optimizer (Optional)</h2>
+              <p className="mt-1 text-xs text-slate-500">{data?.litellm_model ? `Model alias: ${data.litellm_model}` : "Advisory reasoning & drafting"}</p>
+            </div>
+            <StatusPill tone={data?.litellm_configured ? "success" : "neutral"}>
+              {data?.litellm_configured ? "Configured" : "Optional · Deterministic Mode"}
+            </StatusPill>
+          </div>
+          <p className="mt-3 text-xs text-slate-600">
+            {data?.litellm_configured
+              ? "LiteLLM is configured with strict daily token/USD budgets and untrusted-data sanitization."
+              : "Optional: configure LITELLM_BASE_URL, LITELLM_API_KEY, and LITELLM_MODEL. Core audits and planner run deterministically without AI."}
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">PageSpeed Insights v5 API</h2>
+              <p className="mt-1 text-xs text-slate-500">Lab Lighthouse + CrUX field telemetry</p>
+            </div>
+            <StatusPill tone={data?.psi_api_configured ? "success" : "neutral"}>
+              {data?.psi_api_configured ? "Configured" : "Setup Required"}
+            </StatusPill>
+          </div>
+          <p className="mt-3 text-xs text-slate-600">
+            {data?.psi_api_configured
+              ? "GOOGLE_PSI_API_KEY configured on backend with 6-hour caching and daily soft quota cap."
+              : "Set GOOGLE_PSI_API_KEY on the backend to enable quota-guarded mobile and desktop Core Web Vitals checks."}
+          </p>
+        </section>
+      </MotionSection>
     </div>
   );
 }

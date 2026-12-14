@@ -80,6 +80,8 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 	cfg := validBaseConfig()
 	cfg.GoogleOAuthClientSecret = "google-secret-value-123"
 	cfg.GooglePSIAPIKey = "psi-api-key-value-456"
+	cfg.GitHubToken = "gh-token-secret-789"
+	cfg.LiteLLMAPIKey = "litellm-secret-key-012"
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 	log.Info("config loaded", "config", cfg)
@@ -91,6 +93,8 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 		cfg.TokenEncryptionKey,
 		cfg.GoogleOAuthClientSecret,
 		cfg.GooglePSIAPIKey,
+		cfg.GitHubToken,
+		cfg.LiteLLMAPIKey,
 	} {
 		if strings.Contains(out, secret) {
 			t.Fatalf("secret leaked in structured logs: %s", out)

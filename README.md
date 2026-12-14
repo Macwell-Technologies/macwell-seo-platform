@@ -2,7 +2,7 @@
 
 Open-source SEO automation, technical audit, Search Console intelligence, and safe website optimization platform built by [Macwell Technologies](https://macwelltechnologies.com) for `https://macwelltechnologies.com`.
 
-> **Current Phase:** Phase 4 — SEO Intelligence Engine (SSRF-safe crawler, deterministic technical SEO audits, Search Console keyword intelligence, PageSpeed Insights v5, unified opportunity prioritization).
+> **Current Phase:** Phase 5 — Autonomous SEO Agent & Persistent Execution Engine (`Asia/Kolkata` persistent scheduler, MySQL-backed queue/leases, centralized policy & replay-protected approval gates, GitHub PR automation, optional LiteLLM adapter, and continuous monitoring).
 
 ## Overview
 
@@ -33,9 +33,16 @@ Core principles:
   - Official PageSpeed Insights v5 integration (`backend/internal/pagespeed`) with strict separation between CrUX field telemetry and Lighthouse lab measurements, 6h caching, quota tracking, and honest missing-key reporting (`GOOGLE_PSI_API_KEY`).
   - Unified prioritization engine (`backend/internal/intelligence`) combining technical, keyword, and performance signals deterministically without requiring AI availability, plus SSRF-safe public competitor topic analysis.
   - Next.js JavaScript dashboard pages for `/health`, `/technical-audit`, `/keywords`, `/performance`, `/opportunities`, and `/competitors`.
+- **Phase 5 (Implemented):**
+  - Persistent background agent worker (`backend/internal/agent`) starting and shutting down gracefully inside the server lifecycle independently of HTTP requests or dashboard sessions, recovering stale locks after restarts.
+  - Persistent `Asia/Kolkata` scheduler (`scheduler`) running 12 configurable monitoring, sync, audit, crawling, planning, execution, and reporting jobs with DB lease locking and host CPU/memory backpressure.
+  - Deterministic evidence-backed planner (`planner`) with idempotent queue deduplication, bounded worker retries with exponential backoff + jitter (`queue`), and explicit separation of observed facts, calculations, heuristics, and optional AI hints.
+  - Centralized risk-classification & kill-switch policy engine (`policy`) enforcing explicit human approval on high-risk actions and replay-protected single-use approval nonces (`executor`).
+  - Repository-scoped GitHub REST integration (`internal/github`) creating isolated branches and PRs with secret/path scanning, CI check tracking, deployment verification, and reversible rollback support.
+  - Optional budget-capped LiteLLM OpenAI-compatible client (`agent/llm`) with primary->fallback model retry and untrusted-data prompt-injection filtering.
+  - JavaScript Next.js dashboard views for `/agent`, `/agent/tasks`, `/agent/approvals`, `/agent/scheduler`, `/agent/changes`, `/agent/activity`, and expanded `/integrations` cards.
 - **Upcoming Phases:**
-  - **Phase 5:** Persistent autonomous SEO agent worker (`backend/internal/agent`), optional LiteLLM optimization assistant, content planner, GitOps PR / signed override publisher, internal linking, JSON-LD validator, ethical backlink outreach tracker.
-  - **Phase 6:** Complete 17-page dashboard and configurable daily/weekly/monthly automation scheduler.
+  - **Phase 6:** Content Optimizer / Calendar / Internal Linking / Backlink workflow views and scheduled monthly reporting exports.
   - **Phase 7:** Full E2E testing, security hardening, VPS deployment (`seo.macwelltechnologies.com`), monitoring, and rollback validation.
 
 ## Architecture
@@ -94,7 +101,8 @@ go run ./cmd/server --bootstrap-admin
 All runtime configuration is environment-driven via `.env` (never committed). See [.env.example](.env.example) for all placeholders:
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`: Connects to `macwell_seo`. Inside Docker on Linux, use `DB_HOST=host.docker.internal` with verified host gateway routing.
 - `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY`: Required cryptographic secrets; the backend fails fast if missing or weak in production.
-- `AUTO_PUBLISH_ENABLED`: Defaults to `false` globally.
+- `AUTO_PUBLISH_ENABLED`: Defaults to `false` globally (kill-switch blocking autonomous code changes until explicitly permitted).
+- `AGENT_ENABLED`, `AGENT_TIMEZONE`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `LITELLM_MODEL`: Autonomous agent scheduling, repository-scoped GitHub PR automation, and optional LiteLLM configuration. See [docs/agent-operations.md](docs/agent-operations.md) for the full setup, permission, and recovery guide.
 
 ## API Setup
 

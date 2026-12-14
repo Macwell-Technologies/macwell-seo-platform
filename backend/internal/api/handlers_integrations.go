@@ -80,6 +80,11 @@ func (s *Server) handleIntegrationsStatus(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{
 		"google_oauth_configured": s.cfg.GoogleOAuthConfigured(),
 		"psi_api_configured":      s.cfg.GooglePSIAPIKey != "",
+		"github_configured":       s.cfg.GitHubConfigured(),
+		"github_repo":             s.cfg.GitHubOwner + "/" + s.cfg.GitHubRepo,
+		"github_pr_only":          s.cfg.GitHubPROnly,
+		"litellm_configured":      s.cfg.LiteLLMConfigured(),
+		"litellm_model":           s.cfg.LiteLLMModel,
 		"active_site_id":          siteID,
 		"sites":                   sites,
 		"connections":             connsByProvider,

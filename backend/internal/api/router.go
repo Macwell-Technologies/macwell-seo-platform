@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crawler"
@@ -31,6 +32,7 @@ type Server struct {
 	keywords  *keywords.Engine
 	pagespeed *pagespeed.Service
 	intel     *intelligence.Engine
+	agent     *agent.Supervisor
 }
 
 // NewRouter builds the configured chi HTTP handler with security, logging, and API routes.
@@ -60,6 +62,20 @@ func NewRouterWithServices(
 	psiSvc *pagespeed.Service,
 	intelSvc *intelligence.Engine,
 ) http.Handler {
+	return NewRouterWithSupervisor(cfg, log, store, googleSvc, crawlSvc, psiSvc, intelSvc, nil)
+}
+
+// NewRouterWithSupervisor constructs the HTTP router wired to an optional background Agent Supervisor.
+func NewRouterWithSupervisor(
+	cfg config.Config,
+	log *slog.Logger,
+	store db.Store,
+	googleSvc *google.Service,
+	crawlSvc *crawler.Service,
+	psiSvc *pagespeed.Service,
+	intelSvc *intelligence.Engine,
+	sup *agent.Supervisor,
+) http.Handler {
 	auditorSvc := seo.NewAuditor(store)
 	kwSvc := keywords.NewEngine(store)
 	if intelSvc == nil {
@@ -70,6 +86,19 @@ func NewRouterWithServices(
 	}
 	if psiSvc == nil {
 		psiSvc = pagespeed.NewService(cfg, store, log)
+	}
+	if sup == nil {
+		sup = agent.NewSupervisor(agent.Dependencies{
+			Config:    cfg,
+			Store:     store,
+			Log:       log,
+			Google:    googleSvc,
+			Crawler:   crawlSvc,
+			Auditor:   auditorSvc,
+			Keywords:  kwSvc,
+			PageSpeed: psiSvc,
+			Intel:     intelSvc,
+		})
 	}
 
 	crawlSvc.SetOnCompleted(func(ctx context.Context, siteID, crawlRunID uint64) {
@@ -92,6 +121,7 @@ func NewRouterWithServices(
 		keywords:  kwSvc,
 		pagespeed: psiSvc,
 		intel:     intelSvc,
+		agent:     sup,
 	}
 
 	r := chi.NewRouter()
@@ -187,6 +217,29 @@ func NewRouterWithServices(
 
 			protected.Get("/competitors", s.handleListCompetitors)
 			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/competitors/analyze", s.handleAnalyzeCompetitor)
+
+			// Phase 5: Persistent Autonomous SEO Agent
+			protected.Get("/agent/status", s.handleAgentStatus)
+			protected.Get("/agent/health", s.handleAgentHealth)
+			protected.Get("/agent/config", s.handleGetAgentConfig)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin)).Patch("/agent/config", s.handleUpdateAgentConfig)
+			protected.Get("/agent/schedules", s.handleListAgentSchedules)
+			protected.Get("/agent/schedules/executions", s.handleListAgentJobExecutions)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin)).Patch("/agent/schedules/{id}", s.handleToggleAgentSchedule)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin)).Post("/agent/schedules/{id}/run", s.handleRunAgentSchedule)
+			protected.Get("/agent/tasks", s.handleListAgentTasks)
+			protected.Get("/agent/tasks/{id}", s.handleGetAgentTask)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/agent/tasks", s.handleCreateAgentTask)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/agent/tasks/{id}/cancel", s.handleCancelAgentTask)
+			protected.Get("/agent/plans", s.handleListAgentPlans)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/agent/plans/generate", s.handleGenerateAgentPlan)
+			protected.Get("/agent/decisions", s.handleListAgentDecisions)
+			protected.Get("/agent/approvals", s.handleListAgentApprovals)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin)).Post("/agent/approvals/{id}/decide", s.handleDecideAgentApproval)
+			protected.Get("/agent/changes", s.handleListAgentChanges)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/agent/changes/verify", s.handleVerifyAgentChanges)
+			protected.Get("/agent/github/status", s.handleAgentGitHubStatus)
+			protected.Get("/agent/llm/status", s.handleAgentLLMStatus)
 		})
 	})
 

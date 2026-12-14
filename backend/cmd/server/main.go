@@ -13,11 +13,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/api"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crawler"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/google"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/intelligence"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/keywords"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/logger"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/pagespeed"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/seo"
 )
 
 func main() {
@@ -57,7 +64,33 @@ func main() {
 		return
 	}
 
-	router := api.NewRouter(cfg, log, store)
+	googleSvc, gErr := google.NewService(cfg, store, log)
+	if gErr != nil {
+		log.Warn("google integration service unavailable at startup", "error", gErr)
+	}
+	crawlSvc := crawler.NewService(store, log)
+	auditorSvc := seo.NewAuditor(store)
+	kwSvc := keywords.NewEngine(store)
+	psiSvc := pagespeed.NewService(cfg, store, log)
+	intelSvc := intelligence.NewEngine(store)
+
+	sup := agent.NewSupervisor(agent.Dependencies{
+		Config:    cfg,
+		Store:     store,
+		Log:       log,
+		Google:    googleSvc,
+		Crawler:   crawlSvc,
+		Auditor:   auditorSvc,
+		Keywords:  kwSvc,
+		PageSpeed: psiSvc,
+		Intel:     intelSvc,
+	})
+	if cfg.AgentEnabled {
+		sup.Start(ctx)
+		log.Info("persistent autonomous SEO agent started", "worker_id", sup.WorkerID(), "timezone", cfg.AgentTimezone)
+	}
+
+	router := api.NewRouterWithSupervisor(cfg, log, store, googleSvc, crawlSvc, psiSvc, intelSvc, sup)
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.BackendPort),
 		Handler:           router,
@@ -88,6 +121,7 @@ func main() {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	sup.Shutdown(shutdownCtx)
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Error("graceful shutdown failed", "error", err)
 		os.Exit(1)

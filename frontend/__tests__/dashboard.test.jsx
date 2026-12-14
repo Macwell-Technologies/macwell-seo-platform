@@ -1,5 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { AgentActivityClient } from "@/components/AgentActivityClient";
+import { AgentApprovalsClient } from "@/components/AgentApprovalsClient";
+import { AgentChangesClient } from "@/components/AgentChangesClient";
+import { AgentOverviewClient } from "@/components/AgentOverviewClient";
+import { AgentSchedulerClient } from "@/components/AgentSchedulerClient";
+import { AgentTasksClient } from "@/components/AgentTasksClient";
 import { AnalyticsClient } from "@/components/AnalyticsClient";
 import { CompetitorsClient } from "@/components/CompetitorsClient";
 import { DashboardShell } from "@/components/DashboardShell";
@@ -25,8 +31,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Dashboard components", () => {
-  it("renders all 17 planned dashboard navigation entries", () => {
-    expect(ALL_NAV_ITEMS).toHaveLength(17);
+  it("renders all 23 planned dashboard navigation entries including Autonomous Agent routes", () => {
+    expect(ALL_NAV_ITEMS).toHaveLength(23);
   });
 
   it("renders LoginForm and validates email/password client-side", async () => {
@@ -164,5 +170,41 @@ describe("Dashboard components", () => {
     );
     expect(screen.getByText("Lighthouse Lab Measurements (Diagnostic)")).toBeInTheDocument();
     expect(screen.getByText(/Unavailable: Chrome User Experience Report field telemetry/)).toBeInTheDocument();
+  });
+
+  it("renders Phase 5 Autonomous Agent pages with honest setup-required and empty states", () => {
+    render(
+      <AgentOverviewClient
+        siteID={1}
+        initialStatus={{
+          agent_enabled_env: true,
+          auto_publish_global: false,
+          timezone: "Asia/Kolkata",
+          scheduled_jobs: 12,
+          pending_approvals: 0,
+          queue_counts: {},
+          system_metrics: { heap_alloc_mb: 14.2, sys_mem_mb: 32, cpu_load_1m: 0.4, goroutines: 18 },
+        }}
+        initialGitHub={{ configured: false }}
+        initialLLM={{ configured: false }}
+      />
+    );
+    expect(screen.getByText("Autonomous SEO Agent")).toBeInTheDocument();
+    expect(screen.getByText("Setup Required (GITHUB_TOKEN unset)")).toBeInTheDocument();
+
+    render(<AgentTasksClient siteID={1} initialTasks={[]} />);
+    expect(screen.getByText("No autonomous agent tasks queued yet")).toBeInTheDocument();
+
+    render(<AgentApprovalsClient siteID={1} initialApprovals={[]} />);
+    expect(screen.getByText("No approval requests waiting")).toBeInTheDocument();
+
+    render(<AgentSchedulerClient siteID={1} timezone="Asia/Kolkata" initialSchedules={[]} />);
+    expect(screen.getByText("No scheduled agent jobs seeded yet")).toBeInTheDocument();
+
+    render(<AgentChangesClient siteID={1} initialChanges={[]} initialImpacts={[]} />);
+    expect(screen.getByText("No GitHub change executions recorded yet")).toBeInTheDocument();
+
+    render(<AgentActivityClient siteID={1} initialDecisions={[]} initialExecutions={[]} />);
+    expect(screen.getByText("No autonomous agent decisions recorded yet")).toBeInTheDocument();
   });
 });

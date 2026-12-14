@@ -119,6 +119,59 @@ export const DASHBOARD_NAV_GROUPS = [
     ],
   },
   {
+    group: "Autonomous Agent",
+    items: [
+      {
+        slug: "agent",
+        href: "/agent",
+        label: "Agent Overview",
+        phase: "Phase 5",
+        active: true,
+        summary: "Persistent worker heartbeat, memory/CPU posture, queue health, and permissions.",
+      },
+      {
+        slug: "agent-tasks",
+        href: "/agent/tasks",
+        label: "Task Center",
+        phase: "Phase 5",
+        active: true,
+        summary: "Pending, queued, running, completed, failed, and deferred autonomous tasks.",
+      },
+      {
+        slug: "agent-approvals",
+        href: "/agent/approvals",
+        label: "Approval Center",
+        phase: "Phase 5",
+        active: true,
+        summary: "Review evidence, proposed diffs, and rollback plans before approving risky changes.",
+      },
+      {
+        slug: "agent-scheduler",
+        href: "/agent/scheduler",
+        label: "Scheduler (IST)",
+        phase: "Phase 5",
+        active: true,
+        summary: "Configurable Asia/Kolkata recurring jobs with lease locks and manual triggers.",
+      },
+      {
+        slug: "agent-changes",
+        href: "/agent/changes",
+        label: "Change History",
+        phase: "Phase 5",
+        active: true,
+        summary: "GitHub pull requests, CI checks, deployment verification, and learning impacts.",
+      },
+      {
+        slug: "agent-activity",
+        href: "/agent/activity",
+        label: "Agent Activity",
+        phase: "Phase 5",
+        active: true,
+        summary: "Chronological agent decisions and scheduled execution audit history.",
+      },
+    ],
+  },
+  {
     group: "Operations",
     items: [
       {

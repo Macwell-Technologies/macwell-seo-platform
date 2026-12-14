@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Phase 5 (Autonomous SEO Agent & Persistent Execution Engine)
+- Migration `000005_autonomous_agent` adding `agent_configs`, `agent_scheduled_jobs`, `agent_job_executions`, `agent_plans`, `agent_tasks`, `agent_task_attempts`, `agent_approvals`, `agent_decisions`, `agent_github_changes`, `agent_llm_usage`, `agent_worker_heartbeats`, and `agent_change_impacts`.
+- `internal/agent`: Persistent worker supervisor integrated into server startup/shutdown independently of HTTP traffic, recovering expired leases across restarts and monitoring Go memory + Linux load pressure.
+- `internal/agent/scheduler`: Persistent `Asia/Kolkata` cron/interval scheduler seeding 12 configurable monitoring, sync, audit, planning, crawl, competitor, and reporting jobs with DB lease locking and manual run support.
+- `internal/agent/planner` & `internal/agent/queue`: Deterministic evidence-backed task generation with cooldown deduplication, idempotency keys, bounded worker concurrency, and exponential backoff with jitter.
+- `internal/agent/policy` & `internal/agent/executor`: Centralized risk gates enforcing `AUTO_PUBLISH_ENABLED`, allowlisted low/medium categories, unconditional human approval for high-risk actions, single-use replay-protected approval nonces, and prompt-injection filtering.
+- `internal/github` & `internal/agent/llm`: Repository-scoped GitHub branch/commit/PR/CI/deployment verification adapter with diff/secret path guards, plus optional token/USD budget-capped LiteLLM client with fallback retry.
+- `internal/agent/monitor`: SSRF-safe live availability probes, post-deploy verification, and before/after Search Console & health impact tracking.
+- REST API endpoints and OpenAPI `0.5.0` paths under `/api/v1/agent/*` with RBAC enforcement.
+- JavaScript Next.js dashboard views for `/agent`, `/agent/tasks`, `/agent/approvals`, `/agent/scheduler`, `/agent/changes`, `/agent/activity`, and GitHub/LiteLLM/PSI cards in `/integrations`.
+
 ### Added — Phase 4 (SEO Intelligence Engine)
 - Migration `000004_seo_intelligence_engine` extending `crawl_runs`, `crawled_pages`, and `seo_issues` (deduplication and lifecycle tracking `new`/`recurring`/`resolved`/`regressed`) and adding `crawl_assets`, `crawl_url_queue`, `seo_audit_runs`, `seo_rule_results`, `keyword_opportunities`, `keyword_page_associations`, `pagespeed_audits`, `seo_opportunities`, and `competitor_snapshots`.
 - `internal/crawler`: Polite SSRF-protected Go website crawler (`DefaultUserAgent`: `MacwellSEOBot/1.0`) enforcing scheme/port allowlists, private/link-local/metadata IP blocking, DNS rebinding protection, per-hop redirect validation, proxy disabling, bounded response/gzip decompression, `robots.txt` parsing, XML sitemap discovery, `golang.org/x/net/html` passive extraction, persistent frontier queue, cancellation, and memory backpressure.

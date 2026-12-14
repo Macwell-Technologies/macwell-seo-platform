@@ -25,6 +25,13 @@
   - Extends `crawl_runs` (bounds, discovery/failure counters, `cancel_requested`), `crawled_pages` (requested URL, depth, H2 extraction, image counts, `is_indexable`, `content_hash`, compact diagnostic `headers_meta_json`), and `seo_issues` (deduplication hash `finding_key`, `affected_url`, `explanation`, `confidence`, `measurement_kind`, `lifecycle_state`, `first_detected_at`, `last_detected_at`, `occurrence_count`).
   - Adds `crawl_assets`, `crawl_url_queue` (persistent recoverable crawl frontier), `seo_audit_runs`, `seo_rule_results`, `keyword_opportunities`, `keyword_page_associations`, `pagespeed_audits`, `seo_opportunities`, and `competitor_snapshots`.
   - Avoids raw HTML body persistence; stores normalized metadata, hashes, and compact diagnostic snippets only.
+- `000005_autonomous_agent`:
+  - `agent_configs`: Per-site autonomous execution toggles, authorized org repo (`Macwell-Technologies/macwell-seo-platform`), concurrency, daily GitHub change cap, and memory/CPU thresholds.
+  - `agent_scheduled_jobs` & `agent_job_executions`: Persistent `Asia/Kolkata` jobs, DB lease locks (`lock_owner`, `locked_until`), execution status (`succeeded`, `noop`, `failed`, `skipped_pressure`), and durations.
+  - `agent_plans`, `agent_tasks` (idempotent per `(site_id, idempotency_key)`), & `agent_task_attempts`: Persistent task frontier, retry/backoff state, and separated facts vs heuristic vs AI payloads.
+  - `agent_approvals` & `agent_decisions`: Single-use replay-protected approval nonces (`status='consumed'` atomically) and immutable decision audit history.
+  - `agent_github_changes` & `agent_change_impacts`: Isolated PR metadata, CI check state, deployment verification status, rollback commit refs, and before/after continuous learning snapshots.
+  - `agent_llm_usage` & `agent_worker_heartbeats`: Daily token/cost budget tracking and background worker liveness/memory/CPU telemetry.
 
 ## Running Migrations
 

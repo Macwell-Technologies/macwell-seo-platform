@@ -162,6 +162,49 @@ type Store interface {
 	UpdateSEOOpportunityStatus(ctx context.Context, id uint64, status string) error
 	UpsertCompetitorSnapshot(ctx context.Context, rec CompetitorSnapshotRecord) (CompetitorSnapshotRecord, error)
 	ListCompetitorSnapshots(ctx context.Context, siteID uint64, limit int) ([]CompetitorSnapshotRecord, error)
+
+	// Phase 5: Autonomous SEO Agent persistence
+	GetOrCreateAgentConfig(ctx context.Context, siteID uint64, def AgentConfigInput) (AgentConfigRecord, error)
+	UpdateAgentConfig(ctx context.Context, siteID uint64, patch AgentConfigUpdate, updatedBy uint64) (AgentConfigRecord, error)
+	SeedAgentScheduledJobs(ctx context.Context, siteID uint64, jobs []AgentScheduledJobInput) error
+	ListAgentScheduledJobs(ctx context.Context, siteID uint64) ([]AgentScheduledJobRecord, error)
+	GetAgentScheduledJob(ctx context.Context, id uint64) (AgentScheduledJobRecord, error)
+	SetAgentJobEnabled(ctx context.Context, id uint64, enabled bool) error
+	ClaimDueAgentJobs(ctx context.Context, workerID string, now time.Time, lease time.Duration, limit int) ([]AgentScheduledJobRecord, error)
+	TryLockAgentJobByKey(ctx context.Context, siteID uint64, jobKey, workerID string, lease time.Duration) (AgentScheduledJobRecord, bool, error)
+	CreateAgentJobExecution(ctx context.Context, in AgentJobExecutionInput) (AgentJobExecutionRecord, error)
+	FinishAgentJobExecution(ctx context.Context, execID, jobID uint64, status string, nextRunAt time.Time, summaryJSON, notes, errMsg string, durationMS uint32) error
+	ListAgentJobExecutions(ctx context.Context, siteID uint64, limit int) ([]AgentJobExecutionRecord, error)
+	CreateAgentPlan(ctx context.Context, in AgentPlanInput) (AgentPlanRecord, error)
+	ListAgentPlans(ctx context.Context, siteID uint64, limit int) ([]AgentPlanRecord, error)
+	EnqueueAgentTask(ctx context.Context, in AgentTaskInput) (AgentTaskRecord, bool, error)
+	ClaimDueAgentTasks(ctx context.Context, workerID string, now time.Time, lease time.Duration, limit int) ([]AgentTaskRecord, error)
+	RecoverExpiredAgentLocks(ctx context.Context, now time.Time) (int64, error)
+	ListAgentTasks(ctx context.Context, filter AgentTaskFilter) ([]AgentTaskRecord, int64, error)
+	GetAgentTaskByID(ctx context.Context, id uint64) (AgentTaskRecord, error)
+	HasRecentTaskByIdempotency(ctx context.Context, siteID uint64, key string, cooldown time.Duration) (bool, string, error)
+	RecordTaskAttemptStart(ctx context.Context, taskID uint64, attempt uint8, workerID string) (uint64, error)
+	FinishTaskAttemptAndUpdateTask(ctx context.Context, attemptID, taskID uint64, attemptStatus, taskStatus string, backoffSec uint32, nextAttempt *time.Time, errMsg, detailsJSON string) error
+	UpdateAgentTaskStatus(ctx context.Context, taskID uint64, status, lastError string) error
+	ListAgentTaskAttempts(ctx context.Context, taskID uint64) ([]AgentTaskAttemptRecord, error)
+	CreateAgentApproval(ctx context.Context, in AgentApprovalInput) (AgentApprovalRecord, error)
+	GetAgentApprovalByID(ctx context.Context, id uint64) (AgentApprovalRecord, error)
+	ListAgentApprovals(ctx context.Context, siteID uint64, status string, limit int) ([]AgentApprovalRecord, error)
+	DecideAgentApproval(ctx context.Context, id uint64, approved bool, userID uint64, note string) (AgentApprovalRecord, error)
+	ConsumeApprovedNonce(ctx context.Context, approvalID uint64, nonce string) (bool, error)
+	InsertAgentDecision(ctx context.Context, in AgentDecisionInput) error
+	ListAgentDecisions(ctx context.Context, siteID uint64, limit int) ([]AgentDecisionRecord, error)
+	CreateGitHubChange(ctx context.Context, in GitHubChangeInput) (GitHubChangeRecord, error)
+	UpdateGitHubChangeVerification(ctx context.Context, id uint64, ciStatus, deployStatus, notes, afterSnapshotJSON string, verifiedAt *time.Time) error
+	ListGitHubChanges(ctx context.Context, siteID uint64, limit int) ([]GitHubChangeRecord, error)
+	CountRecentGitHubChanges(ctx context.Context, siteID uint64, since time.Time) (int64, error)
+	CreateChangeImpact(ctx context.Context, in ChangeImpactInput) (ChangeImpactRecord, error)
+	ListChangeImpacts(ctx context.Context, siteID uint64, limit int) ([]ChangeImpactRecord, error)
+	UpdateChangeImpactEvaluation(ctx context.Context, id uint64, observedJSON, gscBeforeJSON, gscAfterJSON string, regressed bool, outcome, notes string) error
+	RecordLLMUsage(ctx context.Context, in LLMUsageInput) error
+	GetDailyLLMUsageSummary(ctx context.Context, usageDate time.Time) (LLMUsageSummary, error)
+	UpsertWorkerHeartbeat(ctx context.Context, rec WorkerHeartbeatRecord) error
+	GetLatestWorkerHeartbeat(ctx context.Context) (WorkerHeartbeatRecord, error)
 }
 
 // MySQLStore implements Store against MySQL 8.0 / MariaDB.

@@ -53,6 +53,20 @@ type memoryStore struct {
 	competitors []db.CompetitorSnapshotRecord
 	pillars     []db.ServicePillarRecord
 	seqCounter  uint64
+
+	// Phase 5 in-memory state
+	agentConfigs   map[uint64]db.AgentConfigRecord
+	agentJobs      map[uint64]db.AgentScheduledJobRecord
+	agentExecs     []db.AgentJobExecutionRecord
+	agentPlans     []db.AgentPlanRecord
+	agentTasks     map[uint64]db.AgentTaskRecord
+	agentAttempts  map[uint64][]db.AgentTaskAttemptRecord
+	agentApprovals map[uint64]db.AgentApprovalRecord
+	agentDecisions []db.AgentDecisionRecord
+	agentChanges   []db.GitHubChangeRecord
+	agentImpacts   []db.ChangeImpactRecord
+	agentLLMUsage  []db.LLMUsageInput
+	agentHB        *db.WorkerHeartbeatRecord
 }
 
 func newMemoryStore() *memoryStore {
