@@ -32,6 +32,10 @@ func (q *Queue) RecoverExpiredLocks(ctx context.Context) (int64, error) {
 	return q.store.RecoverExpiredAgentLocks(ctx, time.Now().UTC())
 }
 
+type taskQueueReleaser interface {
+	ReleaseTaskBackToQueue(ctx context.Context, taskID uint64, status string, delay time.Duration, reason string) error
+}
+
 // ProcessPending claims up to concurrency tasks due now and executes them boundedly.
 func (q *Queue) ProcessPending(ctx context.Context, site db.SiteRecord, acfg db.AgentConfigRecord, concurrency int) (int, error) {
 	if concurrency < 1 {
@@ -51,21 +55,51 @@ func (q *Queue) ProcessPending(ctx context.Context, site db.SiteRecord, acfg db.
 	var wg sync.WaitGroup
 	processed := 0
 	var mu sync.Mutex
+	activeOverrideCache := map[uint64]bool{}
+	batchOverrideScheduled := map[uint64]bool{}
 
 	for _, task := range tasks {
 		if ctx.Err() != nil {
 			_ = q.store.UpdateAgentTaskStatus(context.WithoutCancel(ctx), task.ID, "queued", "worker shutting down")
 			continue
 		}
+		// Prevent two concurrent/unmerged PRs from editing src/data/seo-overrides.json simultaneously.
+		if q.exec != nil && q.exec.IsLiveOverrideCategory(task.ActionCategory) {
+			active, seen := activeOverrideCache[task.SiteID]
+			blocker := ""
+			if !seen {
+				active, blocker = q.exec.HasActiveOverrideChange(ctx, task.SiteID)
+				activeOverrideCache[task.SiteID] = active
+			}
+			if active || batchOverrideScheduled[task.SiteID] {
+				restoreStatus := task.PreClaimStatus
+				if restoreStatus != "approved" {
+					restoreStatus = "queued"
+				}
+				reason := "Waiting for active seo-overrides.json deployment to finish before opening next PR"
+				if blocker != "" {
+					reason = "Waiting for active seo-overrides.json deployment (" + blocker + ") to finish"
+				}
+				if rel, ok := q.store.(taskQueueReleaser); ok {
+					_ = rel.ReleaseTaskBackToQueue(context.WithoutCancel(ctx), task.ID, restoreStatus, 20*time.Second, reason)
+				} else {
+					_ = q.store.UpdateAgentTaskStatus(context.WithoutCancel(ctx), task.ID, restoreStatus, reason)
+				}
+				continue
+			}
+			batchOverrideScheduled[task.SiteID] = true
+		}
+
 		wg.Add(1)
 		go func(t db.AgentTaskRecord) {
 			defer wg.Done()
-			if t.SiteID != site.ID {
+			localSite := site
+			if t.SiteID != localSite.ID {
 				if s, err := q.store.GetSiteByID(ctx, t.SiteID); err == nil {
-					site = s
+					localSite = s
 				}
 			}
-			q.executeOne(ctx, site, acfg, t)
+			q.executeOne(ctx, localSite, acfg, t)
 			mu.Lock()
 			processed++
 			mu.Unlock()

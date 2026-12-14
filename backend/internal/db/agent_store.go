@@ -928,6 +928,34 @@ func (s *MySQLStore) UpdateAgentTaskStatus(ctx context.Context, taskID uint64, s
 	return nil
 }
 
+// ReleaseTaskBackToQueue returns a claimed task to its pre-claim status without burning a retry attempt.
+func (s *MySQLStore) ReleaseTaskBackToQueue(ctx context.Context, taskID uint64, status string, delay time.Duration, reason string) error {
+	if status != "approved" {
+		status = "queued"
+	}
+	delaySec := int(delay.Seconds())
+	if delaySec < 5 {
+		delaySec = 5
+	}
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE agent_tasks
+		SET status = ?, locked_by = '', locked_until = NULL,
+		    attempt_count = GREATEST(attempt_count - 1, 0),
+		    next_attempt_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? SECOND),
+		    last_error = ?
+		WHERE id = ?`,
+		status, delaySec, truncateStr(reason, 1024), taskID,
+	)
+	if err != nil {
+		return fmt.Errorf("release agent task back to queue: %w", err)
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *MySQLStore) ListAgentTaskAttempts(ctx context.Context, taskID uint64) ([]AgentTaskAttemptRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, task_id, attempt_number, worker_id, status, backoff_seconds, error_message,

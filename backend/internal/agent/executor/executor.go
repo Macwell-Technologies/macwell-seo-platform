@@ -314,25 +314,52 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 	}, nil
 }
 
-// VerifyPendingChanges checks CI check-runs, safely auto-merges verified low-risk PRs when
-// authorized (peer-review + passing CI + AUTO_PUBLISH_ENABLED + AutoMergeLowRiskPR), and confirms live HTTP health.
+// IsLiveOverrideCategory reports whether the task updates the shared live Next.js override file.
+func (e *Executor) IsLiveOverrideCategory(actionCategory string) bool {
+	return e != nil && e.website != nil && e.website.EditsLiveOverrideFile(actionCategory)
+}
+
+// HasActiveOverrideChange reports whether any open or actively deploying PR already modifies the shared
+// live Next.js override file (src/data/seo-overrides.json) so concurrent edits serialize cleanly.
+func (e *Executor) HasActiveOverrideChange(ctx context.Context, siteID uint64) (bool, string) {
+	if e == nil || e.store == nil {
+		return false, ""
+	}
+	changes, err := e.store.ListGitHubChanges(ctx, siteID, 50)
+	if err != nil {
+		return false, ""
+	}
+	for _, ch := range changes {
+		if ch.DeploymentStatus != "pending" && ch.DeploymentStatus != "merged_deploying" {
+			continue
+		}
+		if strings.Contains(ch.ChangedFilesJSON, website.OverridesFilePath) {
+			return true, formatChangeLabel(ch)
+		}
+	}
+	return false, ""
+}
+
+// VerifyPendingChanges checks CI check-runs, merges at most one verified low-risk PR at a time per
+// repository (keeping other ready PRs queued until the active merge+deploy completes), and verifies live HTTP health.
 func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord) (int, error) {
 	if e.github == nil || (!e.github.IsConfigured() && !e.github.IsWebsiteRepoConfigured()) {
 		return 0, nil
 	}
 	acfg, _ := e.store.GetOrCreateAgentConfig(ctx, site.ID, db.AgentConfigInput{Enabled: true, RequirePRForChanges: true})
-	changes, err := e.store.ListGitHubChanges(ctx, site.ID, 20)
+	changes, err := e.store.ListGitHubChanges(ctx, site.ID, 50)
 	if err != nil {
 		return 0, err
 	}
-	updated := 0
-	for _, ch := range changes {
-		needsCheck := ch.DeploymentStatus == "pending" || ch.DeploymentStatus == "merged_deploying" ||
-			(ch.DeploymentStatus == "attention_required" && ch.MergedCommitSHA != "" && ch.CIStatus == "failure")
-		if !needsCheck || ch.CommitSHA == "" {
-			continue
-		}
 
+	updated := 0
+	activeDeployLabel := map[string]string{}
+
+	repoKey := func(ch db.GitHubChangeRecord) string {
+		return strings.ToLower(strings.TrimSpace(ch.RepoOwner) + "/" + strings.TrimSpace(ch.RepoName))
+	}
+
+	verifyOne := func(ch db.GitHubChangeRecord) string {
 		checkSHA := ch.CommitSHA
 		if ch.DeploymentStatus == "pending" && ch.PRNumber != nil && *ch.PRNumber > 0 {
 			if prState, pErr := e.github.GetPullRequestState(ctx, ch.RepoOwner, ch.RepoName, *ch.PRNumber); pErr == nil {
@@ -347,7 +374,7 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 						fmt.Sprintf("PR #%d was closed on GitHub without merging.", *ch.PRNumber), "", nil); uErr == nil {
 						updated++
 					}
-					continue
+					return "attention_required"
 				}
 			}
 		}
@@ -358,7 +385,7 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 		if err != nil {
 			_ = e.store.UpdateGitHubChangeVerification(ctx, ch.ID, ch.CIStatus, ch.DeploymentStatus,
 				"Unable to query GitHub CI/Actions status (ensure Actions: Read-only is enabled on token): "+err.Error(), "", nil)
-			continue
+			return ch.DeploymentStatus
 		}
 		depRes, _ := e.github.GetLatestDeployment(ctx, ch.RepoOwner, ch.RepoName)
 
@@ -366,6 +393,7 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 		notes := fmt.Sprintf("CI=%s (%s)", ciRes.Status, ciRes.Summary)
 		var verifiedAt *time.Time
 		afterJSON := ""
+		rk := repoKey(ch)
 
 		switch ciRes.Status {
 		case "failure":
@@ -425,20 +453,24 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 				}
 				peerOK := !acfg.RequirePeerReview || ch.ReviewerVerdict == "approved" || ch.ReviewerVerdict == ""
 				if isLowRisk && peerOK {
-					mergeSHA, mErr := e.github.MergePullRequest(ctx, ch.RepoOwner, ch.RepoName, *ch.PRNumber,
-						fmt.Sprintf("seo(agent): auto-merge PR #%d after CI & peer review", *ch.PRNumber))
-					if mErr == nil {
-						_ = e.store.UpdateGitHubChangeMerged(ctx, ch.ID, mergeSHA, "merged_deploying",
-							fmt.Sprintf("Auto-merged PR #%d (%s); awaiting production deploy verification", *ch.PRNumber, mergeSHA))
-						_ = e.store.InsertAgentDecision(ctx, db.AgentDecisionInput{
-							SiteID: site.ID, TaskID: ch.TaskID, DecisionType: "github_pr_auto_merged",
-							Outcome: "completed", Rationale: fmt.Sprintf("Auto-merged PR #%d cleanly into %s (%s) after passing CI", *ch.PRNumber, ch.BaseBranch, mergeSHA),
-							PolicyRule: "ci_and_peer_review_passed", RiskLevel: policy.RiskLow, ActorType: "agent",
-						})
-						updated++
-						continue
+					if blocker, busy := activeDeployLabel[rk]; busy {
+						notes += fmt.Sprintf(" | Queued for sequential merge behind active deployment (%s)", blocker)
+					} else {
+						mergeSHA, mErr := e.github.MergePullRequest(ctx, ch.RepoOwner, ch.RepoName, *ch.PRNumber,
+							fmt.Sprintf("seo(agent): auto-merge PR #%d after CI & peer review", *ch.PRNumber))
+						if mErr == nil {
+							_ = e.store.UpdateGitHubChangeMerged(ctx, ch.ID, mergeSHA, "merged_deploying",
+								fmt.Sprintf("Auto-merged PR #%d (%s); awaiting production deploy verification", *ch.PRNumber, mergeSHA))
+							_ = e.store.InsertAgentDecision(ctx, db.AgentDecisionInput{
+								SiteID: site.ID, TaskID: ch.TaskID, DecisionType: "github_pr_auto_merged",
+								Outcome: "completed", Rationale: fmt.Sprintf("Auto-merged PR #%d cleanly into %s (%s) after passing CI", *ch.PRNumber, ch.BaseBranch, mergeSHA),
+								PolicyRule: "ci_and_peer_review_passed", RiskLevel: policy.RiskLow, ActorType: "agent",
+							})
+							updated++
+							return "merged_deploying"
+						}
+						notes += " | Auto-merge deferred: " + mErr.Error()
 					}
-					notes += " | Auto-merge deferred: " + mErr.Error()
 				}
 			}
 
@@ -470,11 +502,56 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 			}
 		}
 
-		if err := e.store.UpdateGitHubChangeVerification(ctx, ch.ID, ciRes.Status, deployStatus, notes, afterJSON, verifiedAt); err == nil {
-			updated++
+		if ciRes.Status != ch.CIStatus || deployStatus != ch.DeploymentStatus || notes != ch.VerificationNotes || afterJSON != "" {
+			if err := e.store.UpdateGitHubChangeVerification(ctx, ch.ID, ciRes.Status, deployStatus, notes, afterJSON, verifiedAt); err == nil {
+				updated++
+			}
+		}
+		return deployStatus
+	}
+
+	// Pass 1 (FIFO oldest-first): verify active merged_deploying changes and recover superseded attention_required
+	// records first so we know accurately whether the deployment lane is free or still occupied.
+	for i := len(changes) - 1; i >= 0; i-- {
+		ch := changes[i]
+		isActive := ch.DeploymentStatus == "merged_deploying" ||
+			(ch.DeploymentStatus == "attention_required" && ch.MergedCommitSHA != "" && ch.CIStatus == "failure")
+		if !isActive || ch.CommitSHA == "" {
+			continue
+		}
+		finalStatus := verifyOne(ch)
+		if finalStatus == "merged_deploying" {
+			rk := repoKey(ch)
+			if _, exists := activeDeployLabel[rk]; !exists {
+				activeDeployLabel[rk] = formatChangeLabel(ch)
+			}
 		}
 	}
+
+	// Pass 2 (FIFO oldest-first): process pending PRs, merging strictly ONE PR at a time per repository
+	// and leaving any remaining passing PRs queued until the active merge finishes deploying.
+	for i := len(changes) - 1; i >= 0; i-- {
+		ch := changes[i]
+		if ch.DeploymentStatus != "pending" || ch.CommitSHA == "" {
+			continue
+		}
+		finalStatus := verifyOne(ch)
+		if finalStatus == "merged_deploying" {
+			rk := repoKey(ch)
+			if _, exists := activeDeployLabel[rk]; !exists {
+				activeDeployLabel[rk] = formatChangeLabel(ch)
+			}
+		}
+	}
+
 	return updated, nil
+}
+
+func formatChangeLabel(ch db.GitHubChangeRecord) string {
+	if ch.PRNumber != nil && *ch.PRNumber > 0 {
+		return fmt.Sprintf("PR #%d", *ch.PRNumber)
+	}
+	return fmt.Sprintf("change #%d", ch.ID)
 }
 
 func buildChangePayload(site db.SiteRecord, task db.AgentTaskRecord, urls []string) string {

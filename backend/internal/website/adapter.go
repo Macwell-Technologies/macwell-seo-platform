@@ -214,6 +214,17 @@ func (a *Adapter) PrepareProposalChange(task db.AgentTaskRecord, site db.SiteRec
 	}
 }
 
+// EditsLiveOverrideFile returns true when the adapter is configured and the action category
+// updates the shared live Next.js src/data/seo-overrides.json file.
+func (a *Adapter) EditsLiveOverrideFile(actionCategory string) bool {
+	if !a.IsConfigured() {
+		return false
+	}
+	cat := strings.ToLower(strings.TrimSpace(actionCategory))
+	return cat == "meta_title" || cat == "meta_description" || cat == "metadata_fix" ||
+		cat == "content_factual_clarity" || cat == "heading_hierarchy" || cat == "competitor_content_gap"
+}
+
 // PrepareLiveSEOChanges reads existing src/data/seo-overrides.json from the target website repository,
 // applies an evidence-backed optimization (using optional Author LLM when configured, with deterministic
 // bounds checking), and returns both the live overrides file update and proposal audit artifact.
@@ -228,9 +239,7 @@ func (a *Adapter) PrepareLiveSEOChanges(
 	propChange := a.PrepareProposalChange(task, site, affectedURLs, rawProposalJSON)
 
 	cat := strings.ToLower(strings.TrimSpace(task.ActionCategory))
-	supportsLiveOverride := cat == "meta_title" || cat == "meta_description" || cat == "metadata_fix" ||
-		cat == "content_factual_clarity" || cat == "heading_hierarchy" || cat == "competitor_content_gap"
-	if !supportsLiveOverride || !a.IsConfigured() {
+	if !a.EditsLiveOverrideFile(cat) {
 		return []github.FileChange{propChange}, "deterministic-planner", propChange.Content
 	}
 

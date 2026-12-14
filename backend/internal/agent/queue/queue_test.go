@@ -11,18 +11,22 @@ import (
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/executor"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/github"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/website"
 )
 
 type fakeQueueStore struct {
 	db.Store
 	tasks           []db.AgentTaskRecord
 	approvals       []db.AgentApprovalRecord
+	changes         []db.GitHubChangeRecord
 	attempts        []db.AgentTaskAttemptRecord
 	recoverCalled   bool
 	claimCalls      atomic.Int32
 	finishedStatus  string
 	finishedBackoff uint32
 	consumedNonces  int
+	releasedCalls   int
 }
 
 func (f *fakeQueueStore) RecoverExpiredAgentLocks(ctx context.Context, now time.Time) (int64, error) {
@@ -91,6 +95,24 @@ func (f *fakeQueueStore) ConsumeApprovedNonce(ctx context.Context, approvalID ui
 
 func (f *fakeQueueStore) CreateGitHubChange(ctx context.Context, in db.GitHubChangeInput) (db.GitHubChangeRecord, error) {
 	return db.GitHubChangeRecord{ID: 1, SiteID: in.SiteID, TaskID: in.TaskID}, nil
+}
+
+func (f *fakeQueueStore) ListGitHubChanges(ctx context.Context, siteID uint64, limit int) ([]db.GitHubChangeRecord, error) {
+	return f.changes, nil
+}
+
+func (f *fakeQueueStore) ReleaseTaskBackToQueue(ctx context.Context, taskID uint64, status string, delay time.Duration, reason string) error {
+	f.releasedCalls++
+	for i := range f.tasks {
+		if f.tasks[i].ID == taskID {
+			f.tasks[i].Status = status
+			if f.tasks[i].AttemptCount > 0 {
+				f.tasks[i].AttemptCount--
+			}
+			f.tasks[i].LastError = reason
+		}
+	}
+	return nil
 }
 
 func (f *fakeQueueStore) InsertAgentDecision(ctx context.Context, in db.AgentDecisionInput) error {
@@ -163,5 +185,47 @@ func TestQueueClaimedApprovedTaskExecutesInsteadOfRequeueingApproval(t *testing.
 	}
 	if store.finishedStatus != "deferred" {
 		t.Fatalf("expected approved task without GitHub token to finish as deferred after consuming nonce, got %q", store.finishedStatus)
+	}
+}
+
+func TestQueueSerializesLiveOverrideTasksBehindActiveDeployment(t *testing.T) {
+	store := &fakeQueueStore{
+		tasks: []db.AgentTaskRecord{
+			{
+				ID:             12,
+				SiteID:         1,
+				ActionCategory: "meta_title",
+				Title:          "Update service title",
+				RiskLevel:      "medium",
+				Status:         "approved",
+				MaxAttempts:    3,
+			},
+		},
+		changes: []db.GitHubChangeRecord{
+			{
+				ID:               5,
+				SiteID:           1,
+				ChangedFilesJSON: `["src/data/seo-overrides.json"]`,
+				DeploymentStatus: "merged_deploying",
+			},
+		},
+	}
+	cfg := config.Config{
+		AutoPublishEnabled: true,
+		WebsiteRepoOwner:   "savangajera7",
+		WebsiteRepoName:    "macwell",
+		WebsiteRepoToken:   "pat",
+	}
+	gh := github.NewClient(cfg, nil)
+	exec := executor.New(cfg, store, gh, nil, nil)
+	exec.SetWebsiteAdapter(website.NewAdapter(cfg, gh))
+	q := New(store, exec, "test-worker", slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	n, err := q.ProcessPending(context.Background(), db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com"}, db.AgentConfigRecord{SiteID: 1, Enabled: true}, 2)
+	if err != nil || n != 0 {
+		t.Fatalf("expected override task to defer without executing while active deploy holds seo-overrides.json, got n=%d err=%v", n, err)
+	}
+	if store.releasedCalls != 1 || store.tasks[0].Status != "approved" || store.tasks[0].AttemptCount != 0 {
+		t.Fatalf("expected task released cleanly back to approved with 0 attempts burned, got released=%d task=%+v", store.releasedCalls, store.tasks[0])
 	}
 }

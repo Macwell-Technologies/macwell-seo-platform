@@ -108,6 +108,11 @@ func (f *fakeExecStore) UpdateGitHubChangeVerification(ctx context.Context, id u
 		if f.changes[i].ID == id {
 			f.changes[i].CIStatus = ciStatus
 			f.changes[i].DeploymentStatus = deployStatus
+			f.changes[i].VerificationNotes = notes
+			if after != "" {
+				f.changes[i].AfterSnapshotJSON = after
+			}
+			f.changes[i].VerifiedAt = verifiedAt
 		}
 	}
 	return nil
@@ -393,5 +398,110 @@ func TestVerifyPendingChangesRecoversSupersededCancelledMainRun(t *testing.T) {
 	}
 	if store.changes[0].CIStatus != "success" || store.changes[0].DeploymentStatus != "verified" {
 		t.Fatalf("expected CI=success and deploy=verified, got %+v", store.changes[0])
+	}
+}
+
+func TestVerifyPendingChangesMergesOnePRAtATimeFIFO(t *testing.T) {
+	var mergedPRs []string
+	pr1DeployCI := "pending"
+
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/pulls/1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"state": "open", "head": map[string]string{"sha": "branch1"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/pulls/2":
+			_ = json.NewEncoder(w).Encode(map[string]any{"state": "open", "head": map[string]string{"sha": "branch2"}})
+		case r.Method == http.MethodPut && r.URL.Path == "/repos/savangajera7/macwell/pulls/1/merge":
+			mergedPRs = append(mergedPRs, "1")
+			_ = json.NewEncoder(w).Encode(map[string]any{"merged": true, "sha": "merged1"})
+		case r.Method == http.MethodPut && r.URL.Path == "/repos/savangajera7/macwell/pulls/2/merge":
+			mergedPRs = append(mergedPRs, "2")
+			_ = json.NewEncoder(w).Encode(map[string]any{"merged": true, "sha": "merged2"})
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/check-runs"):
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/actions/runs":
+			sha := r.URL.Query().Get("head_sha")
+			if sha == "merged1" {
+				if pr1DeployCI == "pending" {
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"total_count": 1,
+						"workflow_runs": []map[string]string{
+							{"name": "Deploy", "status": "in_progress", "conclusion": ""},
+						},
+					})
+					return
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"workflow_runs": []map[string]string{
+					{"name": "Deploy", "status": "completed", "conclusion": "success"},
+				},
+			})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/deployments"):
+			_ = json.NewEncoder(w).Encode([]any{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ghSrv.Close()
+
+	cfg := config.Config{
+		AutoPublishEnabled: true,
+		WebsiteRepoOwner:   "savangajera7",
+		WebsiteRepoName:    "macwell",
+		WebsiteRepoBranch:  "main",
+		WebsiteRepoToken:   "fine-grained-pat",
+		GitHubAPIBaseURL:   ghSrv.URL,
+	}
+	pr1 := uint32(1)
+	pr2 := uint32(2)
+	store := &fakeExecStore{
+		acfg: db.AgentConfigRecord{
+			SiteID:             1,
+			Enabled:            true,
+			AutoExecuteLowRisk: true,
+			AutoMergeLowRiskPR: true,
+		},
+		changes: []db.GitHubChangeRecord{
+			// Listed DESC just like MySQL ListGitHubChanges (newest first)
+			{ID: 20, SiteID: 1, RepoOwner: "savangajera7", RepoName: "macwell", BaseBranch: "main", CommitSHA: "branch2", PRNumber: &pr2, CIStatus: "pending", DeploymentStatus: "pending"},
+			{ID: 10, SiteID: 1, RepoOwner: "savangajera7", RepoName: "macwell", BaseBranch: "main", CommitSHA: "branch1", PRNumber: &pr1, CIStatus: "pending", DeploymentStatus: "pending"},
+		},
+	}
+	gh := github.NewClient(cfg, nil)
+	ex := New(cfg, store, gh, nil, nil)
+	site := db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com", BaseURL: "https://macwelltechnologies.com"}
+
+	// Tick 1: Only oldest PR #1 merges; PR #2 stays queued.
+	if _, err := ex.VerifyPendingChanges(context.Background(), site); err != nil {
+		t.Fatalf("tick 1 error: %v", err)
+	}
+	if len(mergedPRs) != 1 || mergedPRs[0] != "1" {
+		t.Fatalf("expected only PR #1 merged on tick 1, got mergedPRs=%v", mergedPRs)
+	}
+	if store.changes[0].DeploymentStatus != "pending" || !strings.Contains(store.changes[0].VerificationNotes, "Queued for sequential merge") {
+		t.Fatalf("expected PR #2 queued behind PR #1, got %+v", store.changes[0])
+	}
+
+	// Tick 2: PR #1 still deploying -> PR #2 must NOT merge yet.
+	if _, err := ex.VerifyPendingChanges(context.Background(), site); err != nil {
+		t.Fatalf("tick 2 error: %v", err)
+	}
+	if len(mergedPRs) != 1 {
+		t.Fatalf("expected PR #2 still waiting while PR #1 deploys, got mergedPRs=%v", mergedPRs)
+	}
+
+	// Tick 3: PR #1 deployment finishes -> PR #1 becomes verified and PR #2 starts merging!
+	pr1DeployCI = "success"
+	if _, err := ex.VerifyPendingChanges(context.Background(), site); err != nil {
+		t.Fatalf("tick 3 error: %v", err)
+	}
+	if store.changes[1].DeploymentStatus != "verified" {
+		t.Fatalf("expected PR #1 verified on tick 3, got %+v", store.changes[1])
+	}
+	if len(mergedPRs) != 2 || mergedPRs[1] != "2" || store.changes[0].DeploymentStatus != "merged_deploying" {
+		t.Fatalf("expected PR #2 to start merging after PR #1 verified, got mergedPRs=%v ch2=%+v", mergedPRs, store.changes[0])
 	}
 }
