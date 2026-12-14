@@ -38,14 +38,14 @@ Macwell SEO Platform exposes a versioned JSON REST API under `/api/v1` documente
 - **Technical SEO & Health:** `GET /api/v1/health/summary`, `POST /api/v1/seo/audit`, `GET /api/v1/seo/audits/latest`, `GET /api/v1/seo/audits/compare`, `GET /api/v1/seo/findings`, `GET /api/v1/seo/findings/{id}`, `PATCH /api/v1/seo/findings/{id}`
 - **Keyword Intelligence:** `POST /api/v1/keywords/analyze`, `GET /api/v1/keywords/summary`, `GET /api/v1/keywords/opportunities`, `GET /api/v1/keywords/associations`, `PATCH /api/v1/keywords/opportunities/{id}`
 - **PageSpeed Insights v5:** `GET /api/v1/pagespeed/status`, `POST /api/v1/pagespeed/audit`, `GET /api/v1/pagespeed/audits`
-- **Unified Opportunities & Competitors:** `POST /api/v1/intelligence/refresh`, `GET /api/v1/intelligence/opportunities`, `GET /api/v1/intelligence/opportunities/{id}`, `PATCH /api/v1/intelligence/opportunities/{id}`, `GET /api/v1/competitors`, `POST /api/v1/competitors/analyze`
+- **Unified Opportunities & Competitors:** `POST /api/v1/intelligence/refresh`, `GET /api/v1/intelligence/opportunities`, `GET /api/v1/intelligence/opportunities/{id}`, `PATCH /api/v1/intelligence/opportunities/{id}`, `GET /api/v1/competitors`, `POST /api/v1/competitors/analyze`, `POST /api/v1/competitors/discover`
 
 ## Phase 5 Autonomous Agent Endpoints
 
-- **Worker Status, Health & Policy:** `GET /api/v1/agent/status`, `GET /api/v1/agent/health`, `GET /api/v1/agent/config`, `PATCH /api/v1/agent/config` (`admin` only)
+- **Worker Status, Health & Policy:** `GET /api/v1/agent/status`, `GET /api/v1/agent/health`, `GET /api/v1/agent/config`, `PATCH /api/v1/agent/config` (`admin` only; supports `auto_execute_low_risk`, `require_peer_review`, `auto_merge_low_risk_pr`, and `auto_discover_competitors`)
 - **Scheduler (`Asia/Kolkata`):** `GET /api/v1/agent/schedules`, `GET /api/v1/agent/schedules/executions`, `PATCH /api/v1/agent/schedules/{id}` (`admin` only), `POST /api/v1/agent/schedules/{id}/run` (`admin` only)
 - **Task Queue & Planner:** `GET /api/v1/agent/tasks`, `POST /api/v1/agent/tasks`, `GET /api/v1/agent/tasks/{id}`, `POST /api/v1/agent/tasks/{id}/cancel`, `GET /api/v1/agent/plans`, `POST /api/v1/agent/plans/generate`
 - **Decisions & Approvals:** `GET /api/v1/agent/decisions`, `GET /api/v1/agent/approvals`, `POST /api/v1/agent/approvals/{id}/decide` (`admin` only, single-use replay-protected)
 - **Changes & Integrations Status:** `GET /api/v1/agent/changes`, `POST /api/v1/agent/changes/verify`, `GET /api/v1/agent/github/status`, `GET /api/v1/agent/website-repo/status`, `GET /api/v1/agent/llm/status`
 
-Mutations (`POST`, `PATCH`) enforce `admin`/`editor` RBAC (`admin` strictly required for agent config, schedule overrides/manual triggers, and approvals), same-origin checks, `DisallowUnknownFields`, and rate limiting. `GOOGLE_PSI_API_KEY`, `GITHUB_TOKEN`, `WEBSITE_REPO_TOKEN`, and `LITELLM_API_KEY` are never returned to browser clients.
+Mutations (`POST`, `PATCH`) enforce `admin`/`editor` RBAC (`admin` strictly required for agent config, schedule overrides/manual triggers, and approvals), same-origin checks, `DisallowUnknownFields`, and rate limiting. `GOOGLE_PSI_API_KEY`, `GITHUB_TOKEN`, `WEBSITE_REPO_TOKEN`, `LITELLM_API_KEY`, `AI_REVIEWER_API_KEY`, and `AI_SECONDARY_*_API_KEY` are never returned to browser clients.

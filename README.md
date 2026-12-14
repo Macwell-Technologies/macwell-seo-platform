@@ -104,7 +104,7 @@ All runtime configuration is environment-driven via `.env` (never committed). Se
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`: Connects to `macwell_seo`. Inside Docker on Linux, use `DB_HOST=host.docker.internal` with verified host gateway routing.
 - `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY`: Required cryptographic secrets; the backend fails fast if missing or weak in production.
 - `AUTO_PUBLISH_ENABLED`: Defaults to `false` globally (kill-switch blocking autonomous code changes until explicitly permitted).
-- `AGENT_ENABLED`, `AGENT_TIMEZONE`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `LITELLM_MODEL`: Autonomous agent scheduling, repository-scoped GitHub PR automation, and optional LiteLLM configuration. See [docs/agent-operations.md](docs/agent-operations.md) for the full setup, permission, and recovery guide.
+- `AGENT_ENABLED`, `AGENT_TIMEZONE`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `WEBSITE_REPO_*`, `LITELLM_*`, `AI_REVIEWER_*`, `AI_SECONDARY_*`: Autonomous agent scheduling, repository-scoped GitHub PR automation + CI-gated auto-merge (`src/data/seo-overrides.json` bridge via [deploy/website-bridge/README.md](deploy/website-bridge/README.md)), multi-provider AI failover pool, and cross-model peer review. See [docs/agent-operations.md](docs/agent-operations.md) for the full setup, permission, and recovery guide.
 
 ## API Setup
 
@@ -148,7 +148,7 @@ See [docs/database.md](docs/database.md) and [docs/deployment.md](docs/deploymen
 - [x] Phase 4: Technical SEO Crawler, Auditor & Keyword Intelligence
 - [x] Phase 5: Persistent Autonomous SEO Agent, Scheduler & Approval Engine
 - [x] Phase 6: Separate Website Adapter, Production Hardening, CD Pipeline & VPS Runbook
-- [ ] Live VPS Cutover (`seo.macwelltechnologies.com`) via `docs/production-runbook.md` & Google/GitHub Secret Activation
+- [x] Live VPS Deployment (`seo.macwelltechnologies.com`) + Multi-Provider Peer Review, `seo-overrides.json` Bridge, CI-Gated PR Auto-Merge & Auto Competitor Discovery
 
 ## Contribution Guidelines
 

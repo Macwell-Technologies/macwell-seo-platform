@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Full Autonomous Loop, Cross-Model Peer Review & Live Website Bridge
+- Migration `000006_autonomous_peer_review_and_competitors`: Added `auto_merge_low_risk_pr`, `require_peer_review`, and `auto_discover_competitors` policy toggles on `agent_configs` plus `reviewer_model`, `reviewer_verdict`, `reviewer_notes`, and `merged_commit_sha` tracking on `agent_github_changes`.
+- `backend/internal/config` & `backend/internal/agent/llm`: Added multi-provider OpenAI-compatible AI pool (`LITELLM_*` Author, `AI_REVIEWER_*` Independent Peer Reviewer, `AI_SECONDARY_1_*` / `AI_SECONDARY_2_*` failover pool) and `PeerReviewChange(...)` combining deterministic injection/length/claim validation with cross-model JSON review before PR creation or merge.
+- `backend/internal/website`, `backend/internal/github`, & `deploy/website-bridge/`: Added live `src/data/seo-overrides.json` PR updater (`PrepareLiveSEOChanges`), CI-verified squash auto-merge (`MergePullRequest`), and Next.js metadata bridge documentation (`deploy/website-bridge/`).
+- `backend/internal/intelligence`, `backend/internal/agent/planner`, & `POST /api/v1/competitors/discover`: Added SSRF-safe live competitor discovery & service-gap analysis (`competitor_content_gap`) generating real website optimization tasks automatically during `competitor_gap_weekly` or manual discovery runs.
+- Frontend UI (`/agent`, `/agent/changes`, `/competitors`, `/integrations`): Exposed autonomy policy toggles (`require_peer_review`, `auto_merge_low_risk_pr`, `auto_discover_competitors`), peer-review verdicts/merged commit SHAs, multi-provider AI pool status, and one-click competitor discovery.
+
 ### Added — Phase 6 (Production Readiness, Website Repository Adapter & CD Pipeline)
 - `backend/internal/website` & `backend/internal/github`: Separate authorized website repository adapter targeting Next.js TypeScript + pnpm repositories (`WEBSITE_REPO_OWNER`, `WEBSITE_REPO_NAME`, `WEBSITE_REPO_BRANCH`, `WEBSITE_REPO_TOKEN`, `WEBSITE_REPO_FRAMEWORK`, `WEBSITE_PR_ONLY=true`), isolated token scoping, `GetFileContent` SEO file inspection, and `GET /api/v1/agent/website-repo/status`.
 - Frontend `/agent` & `/integrations`: Surfaced Separate Website Repository setup/connection status cleanly without exposing credentials.

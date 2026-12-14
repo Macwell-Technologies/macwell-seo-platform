@@ -178,10 +178,11 @@ Never commit credentials to Git. Configure optional integrations directly in `.e
 ### Separate Website Source Repository Adapter (`savangajera7/macwell`)
 - Fine-grained PAT scoped strictly to your website source repository:
   - Set `WEBSITE_REPO_OWNER=savangajera7`, `WEBSITE_REPO_NAME=macwell`, `WEBSITE_REPO_BRANCH=main`, `WEBSITE_REPO_TOKEN=...`, `WEBSITE_REPO_FRAMEWORK=nextjs-ts-pnpm`, `WEBSITE_PR_ONLY=true`.
-- Keep `AUTO_PUBLISH_ENABLED=false` initially so proposals and PRs require explicit approval.
+- Keep `AUTO_PUBLISH_ENABLED=false` initially so proposals and PRs require explicit approval. When ready for autonomous updates, set `AUTO_PUBLISH_ENABLED=true`, add the metadata bridge from `deploy/website-bridge/README.md` into `savangajera7/macwell` (`src/data/seo-overrides.json` + `src/lib/metadata.ts`), and enable low-risk execution + CI-gated PR auto-merge under **Agent Overview**.
 
-### Optional LiteLLM Integration
-- Set `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `LITELLM_MODEL`, optional `LITELLM_FALLBACK_MODEL`, `LITELLM_DAILY_TOKEN_BUDGET`, `LITELLM_DAILY_COST_BUDGET_USD`.
+### Multi-Provider AI Pool & Independent Cross-Model Peer Reviewer
+- Primary Author (`LITELLM_BASE_URL`, `LITELLM_API_KEY`, `LITELLM_MODEL`, optional `LITELLM_FALLBACK_MODEL`), plus optional independent Peer Reviewer (`AI_REVIEWER_BASE_URL`, `AI_REVIEWER_API_KEY`, `AI_REVIEWER_MODEL`) and failover pool (`AI_SECONDARY_1_*`, `AI_SECONDARY_2_*`).
+- Before opening or auto-merging any website SEO PR, an independent reviewer model + deterministic validator checks the proposed diff for length limits, prompt-injection cleanliness, and verified business claims (`reviewer_verdict=approved`).
 
 Apply `.env` changes safely:
 
