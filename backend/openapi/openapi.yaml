@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: Macwell SEO Platform API
-  version: 0.3.0
+  version: 0.4.0
   description: >
-    REST API for Macwell SEO Platform — Phase 2 & Phase 3 covering authentication,
-    health probes, site registry, overview metrics, activity logs, and official Google integrations
-    (Search Console, optional GA4, capability-gated Business Profile).
+    REST API for Macwell SEO Platform — Phases 2, 3 & 4 covering authentication,
+    health probes, site registry, overview metrics, activity logs, official Google integrations
+    (Search Console, optional GA4, capability-gated Business Profile), safe SSRF-protected crawling,
+    deterministic technical SEO auditing, keyword intelligence, PageSpeed Insights v5, and prioritized opportunities.
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -317,6 +318,237 @@ paths:
       responses:
         "200":
           description: Sync status or pending_approval indicator
+  /api/v1/crawls:
+    get:
+      summary: List crawl history for a monitored site
+      tags: [Crawler]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Paginated crawl runs
+    post:
+      summary: Start an SSRF-protected polite crawl run
+      tags: [Crawler]
+      security:
+        - sessionCookie: []
+      responses:
+        "202":
+          description: Crawl queued and running
+  /api/v1/crawls/{id}:
+    get:
+      summary: Get crawl status and progress counters
+      tags: [Crawler]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Crawl run record
+  /api/v1/crawls/{id}/cancel:
+    post:
+      summary: Cancel an active crawl run cleanly
+      tags: [Crawler]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Cancellation acknowledged
+  /api/v1/crawls/{id}/pages:
+    get:
+      summary: List crawled pages for a run with pagination and status filtering
+      tags: [Crawler]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Crawled pages
+  /api/v1/health/summary:
+    get:
+      summary: Composite website health summary across crawl, audit, PageSpeed, and top opportunities
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Website health summary
+  /api/v1/seo/audit:
+    post:
+      summary: Run deterministic technical SEO audit on latest or specified completed crawl
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Audit summary created
+  /api/v1/seo/audits/latest:
+    get:
+      summary: Get latest deterministic SEO audit run and rule results
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Latest audit and per-rule stats
+  /api/v1/seo/audits/compare:
+    get:
+      summary: Compare latest two SEO audit runs
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Audit delta comparison
+  /api/v1/seo/findings:
+    get:
+      summary: List and filter deduplicated technical SEO findings
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Paginated findings
+  /api/v1/seo/findings/{id}:
+    get:
+      summary: Get technical SEO finding details
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Finding details
+    patch:
+      summary: Update finding status (open, resolved, ignored)
+      tags: [Technical SEO]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated finding
+  /api/v1/keywords/analyze:
+    post:
+      summary: Run deterministic keyword intelligence analysis from Search Console and crawl telemetry
+      tags: [Keyword Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Analysis summary
+  /api/v1/keywords/summary:
+    get:
+      summary: Get service pillars, opportunity breakdown counts, and top opportunities
+      tags: [Keyword Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Keyword summary
+  /api/v1/keywords/opportunities:
+    get:
+      summary: Filter prioritized keyword opportunities by pillar, intent, type, and status
+      tags: [Keyword Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Paginated keyword opportunities
+  /api/v1/keywords/associations:
+    get:
+      summary: List query-to-landing-page associations and impression share splits
+      tags: [Keyword Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Query-page associations
+  /api/v1/keywords/opportunities/{id}:
+    patch:
+      summary: Update keyword opportunity workflow status
+      tags: [Keyword Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated status
+  /api/v1/pagespeed/status:
+    get:
+      summary: Get PageSpeed Insights v5 configuration readiness and quota usage
+      tags: [PageSpeed]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: PSI configuration status
+  /api/v1/pagespeed/audits:
+    get:
+      summary: List historical PageSpeed Insights v5 mobile and desktop audits
+      tags: [PageSpeed]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Paginated PageSpeed audits
+  /api/v1/pagespeed/audit:
+    post:
+      summary: Request PageSpeed Insights v5 audit for mobile, desktop, or both
+      tags: [PageSpeed]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Completed or cached PageSpeed audit results
+  /api/v1/intelligence/refresh:
+    post:
+      summary: Recompute unified prioritized SEO opportunities
+      tags: [Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Refresh summary
+  /api/v1/intelligence/opportunities:
+    get:
+      summary: List unified prioritized SEO opportunities across crawl, keywords, and performance
+      tags: [Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Prioritized opportunities
+  /api/v1/intelligence/opportunities/{id}:
+    get:
+      summary: Get detailed inputs and evidence for a unified SEO opportunity
+      tags: [Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Opportunity details
+    patch:
+      summary: Update unified opportunity status
+      tags: [Intelligence]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated opportunity
+  /api/v1/competitors:
+    get:
+      summary: List analyzed public competitor page snapshots
+      tags: [Competitors]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Competitor snapshots
+  /api/v1/competitors/analyze:
+    post:
+      summary: Analyze an authorized public competitor URL via SSRF-safe fetcher
+      tags: [Competitors]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Competitor comparison snapshot
 components:
   securitySchemes:
     sessionCookie:

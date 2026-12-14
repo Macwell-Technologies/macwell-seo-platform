@@ -113,6 +113,55 @@ type Store interface {
 	QueryGA4OrganicPages(ctx context.Context, siteID uint64, startDate, endDate time.Time, limit int) ([]GA4LandingPageSummary, error)
 	UpsertGBPLocation(ctx context.Context, rec GBPLocationRecord) error
 	ListGBPLocations(ctx context.Context, siteID uint64) ([]GBPLocationRecord, error)
+
+	// Phase 4: Crawler persistence
+	CreateCrawlRun(ctx context.Context, in CrawlRunInput) (CrawlRunRecord, error)
+	GetCrawlRun(ctx context.Context, runID uint64) (CrawlRunRecord, error)
+	ListCrawlRuns(ctx context.Context, siteID uint64, limit, offset int) ([]CrawlRunRecord, int64, error)
+	GetLatestCompletedCrawlRun(ctx context.Context, siteID uint64) (CrawlRunRecord, error)
+	UpdateCrawlRunProgress(ctx context.Context, runID uint64, status string, pagesCrawled, urlsDiscovered, pagesFailed, sitemapURLs, issuesFound uint32, errMsg string, startedAt, finishedAt *time.Time) error
+	UpdateCrawlRunConfig(ctx context.Context, runID uint64, configJSON string) error
+	RequestCancelCrawlRun(ctx context.Context, runID uint64) error
+	IsCrawlCancelRequested(ctx context.Context, runID uint64) (bool, error)
+	ListInterruptedCrawlRuns(ctx context.Context) ([]CrawlRunRecord, error)
+	EnqueueCrawlURLs(ctx context.Context, crawlRunID uint64, items []CrawlQueueItemInput) error
+	ClaimNextCrawlURLs(ctx context.Context, crawlRunID uint64, limit int) ([]CrawlQueueRecord, error)
+	MarkCrawlQueueURL(ctx context.Context, id uint64, status, errMsg string) error
+	UpsertCrawledPage(ctx context.Context, in CrawledPageInput) (uint64, error)
+	ReplacePageLinksAndAssets(ctx context.Context, crawlRunID, pageID uint64, links []CrawlLinkInput, assets []CrawlAssetInput, structuredData []StructuredDataInput) error
+	UpdatePageInboundCounts(ctx context.Context, crawlRunID uint64) error
+	ListCrawledPages(ctx context.Context, crawlRunID uint64, statusFilter, search string, limit, offset int) ([]CrawledPageRecord, int64, error)
+	ListAllCrawledPagesForRun(ctx context.Context, crawlRunID uint64) ([]CrawledPageRecord, error)
+	ListCrawlLinksForRun(ctx context.Context, crawlRunID uint64) ([]CrawlLinkRecord, error)
+	ListCrawlAssetsForRun(ctx context.Context, crawlRunID uint64) ([]CrawlAssetRecord, error)
+	ListStructuredDataForRun(ctx context.Context, crawlRunID uint64) ([]StructuredDataRecord, error)
+
+	// Phase 4: Technical SEO audit & findings lifecycle
+	ListSEOIssuesForSite(ctx context.Context, siteID uint64) ([]SEOFindingRecord, error)
+	ApplySEOAuditResults(ctx context.Context, in AuditSaveInput) (SEOAuditRunRecord, error)
+	GetLatestSEOAuditRun(ctx context.Context, siteID uint64) (SEOAuditRunRecord, error)
+	ListRecentSEOAuditRuns(ctx context.Context, siteID uint64, limit int) ([]SEOAuditRunRecord, error)
+	ListSEORuleResults(ctx context.Context, auditRunID uint64) ([]SEORuleResultRecord, error)
+	ListSEOFindings(ctx context.Context, filter SEOFindingFilter) ([]SEOFindingRecord, int64, error)
+	GetSEOFindingByID(ctx context.Context, findingID uint64) (SEOFindingRecord, error)
+	UpdateSEOFindingStatus(ctx context.Context, findingID uint64, status string) error
+
+	// Phase 4: Keyword intelligence, PageSpeed v5, unified opportunities & competitors
+	ListServicePillars(ctx context.Context) ([]ServicePillarRecord, error)
+	QueryGSCQueryPageStats(ctx context.Context, siteID uint64, startDate, endDate time.Time) ([]GSCQueryPageStat, error)
+	SaveKeywordIntelligence(ctx context.Context, siteID uint64, tracked []TrackedKeywordInput, opps []KeywordOpportunityInput, assocs []KeywordPageAssociationInput) error
+	ListKeywordOpportunities(ctx context.Context, filter KeywordOppFilter) ([]KeywordOpportunityRecord, int64, error)
+	ListKeywordPageAssociations(ctx context.Context, siteID uint64, query string, limit int) ([]KeywordPageAssociationRecord, error)
+	UpdateKeywordOpportunityStatus(ctx context.Context, id uint64, status string) error
+	GetLatestCachedPageSpeedAudit(ctx context.Context, siteID uint64, pageURL, strategy string, maxAge time.Duration) (PageSpeedAuditRecord, error)
+	SavePageSpeedAudit(ctx context.Context, rec PageSpeedAuditRecord) (PageSpeedAuditRecord, error)
+	ListPageSpeedAudits(ctx context.Context, siteID uint64, pageURL, strategy string, limit, offset int) ([]PageSpeedAuditRecord, int64, error)
+	SaveSEOOpportunities(ctx context.Context, siteID uint64, opps []SEOOpportunityInput) error
+	ListSEOOpportunities(ctx context.Context, filter SEOOpportunityFilter) ([]SEOOpportunityRecord, int64, error)
+	GetSEOOpportunityByID(ctx context.Context, id uint64) (SEOOpportunityRecord, error)
+	UpdateSEOOpportunityStatus(ctx context.Context, id uint64, status string) error
+	UpsertCompetitorSnapshot(ctx context.Context, rec CompetitorSnapshotRecord) (CompetitorSnapshotRecord, error)
+	ListCompetitorSnapshots(ctx context.Context, siteID uint64, limit int) ([]CompetitorSnapshotRecord, error)
 }
 
 // MySQLStore implements Store against MySQL 8.0 / MariaDB.

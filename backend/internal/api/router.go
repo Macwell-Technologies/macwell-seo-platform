@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -10,16 +11,26 @@ import (
 
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crawler"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/google"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/intelligence"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/keywords"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/pagespeed"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/seo"
 )
 
 // Server encapsulates the HTTP router, dependencies, and runtime config.
 type Server struct {
-	cfg    config.Config
-	log    *slog.Logger
-	store  db.Store
-	google *google.Service
+	cfg       config.Config
+	log       *slog.Logger
+	store     db.Store
+	google    *google.Service
+	crawler   *crawler.Service
+	auditor   *seo.Auditor
+	keywords  *keywords.Engine
+	pagespeed *pagespeed.Service
+	intel     *intelligence.Engine
 }
 
 // NewRouter builds the configured chi HTTP handler with security, logging, and API routes.
@@ -33,11 +44,54 @@ func NewRouter(cfg config.Config, log *slog.Logger, store db.Store) http.Handler
 
 // NewRouterWithGoogle allows tests to inject a Google Service with mocked endpoints.
 func NewRouterWithGoogle(cfg config.Config, log *slog.Logger, store db.Store, googleSvc *google.Service) http.Handler {
+	crawlSvc := crawler.NewService(store, log)
+	psiSvc := pagespeed.NewService(cfg, store, log)
+	intelSvc := intelligence.NewEngine(store)
+	return NewRouterWithServices(cfg, log, store, googleSvc, crawlSvc, psiSvc, intelSvc)
+}
+
+// NewRouterWithServices constructs the HTTP router with explicit injectable backend services.
+func NewRouterWithServices(
+	cfg config.Config,
+	log *slog.Logger,
+	store db.Store,
+	googleSvc *google.Service,
+	crawlSvc *crawler.Service,
+	psiSvc *pagespeed.Service,
+	intelSvc *intelligence.Engine,
+) http.Handler {
+	auditorSvc := seo.NewAuditor(store)
+	kwSvc := keywords.NewEngine(store)
+	if intelSvc == nil {
+		intelSvc = intelligence.NewEngine(store)
+	}
+	if crawlSvc == nil {
+		crawlSvc = crawler.NewService(store, log)
+	}
+	if psiSvc == nil {
+		psiSvc = pagespeed.NewService(cfg, store, log)
+	}
+
+	crawlSvc.SetOnCompleted(func(ctx context.Context, siteID, crawlRunID uint64) {
+		if _, err := auditorSvc.AuditCrawlRun(ctx, siteID, crawlRunID); err != nil {
+			log.Warn("post-crawl technical audit failed", "site_id", siteID, "crawl_run_id", crawlRunID, "error", err)
+			return
+		}
+		if _, err := intelSvc.RefreshSiteOpportunities(ctx, siteID); err != nil {
+			log.Warn("post-audit intelligence refresh failed", "site_id", siteID, "error", err)
+		}
+	})
+
 	s := &Server{
-		cfg:    cfg,
-		log:    log,
-		store:  store,
-		google: googleSvc,
+		cfg:       cfg,
+		log:       log,
+		store:     store,
+		google:    googleSvc,
+		crawler:   crawlSvc,
+		auditor:   auditorSvc,
+		keywords:  kwSvc,
+		pagespeed: psiSvc,
+		intel:     intelSvc,
 	}
 
 	r := chi.NewRouter()
@@ -45,7 +99,7 @@ func NewRouterWithGoogle(cfg config.Config, log *slog.Logger, store db.Store, go
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(middleware.Timeout(60 * time.Second))
 	r.Use(structuredLoggerMiddleware(log))
 	r.Use(securityHeadersMiddleware)
 	r.Use(corsMiddleware(cfg.CORSAllowedOrigins))
@@ -96,6 +150,43 @@ func NewRouterWithGoogle(cfg config.Config, log *slog.Logger, store db.Store, go
 
 			protected.Get("/gbp/locations", s.handleGBPLocations)
 			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/gbp/sync", s.handleGBPSync)
+
+			// Phase 4: Safe Crawler
+			protected.Get("/crawls", s.handleListCrawls)
+			protected.Get("/crawls/{id}", s.handleGetCrawl)
+			protected.Get("/crawls/{id}/pages", s.handleListCrawledPages)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/crawls", s.handleStartCrawl)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/crawls/{id}/cancel", s.handleCancelCrawl)
+
+			// Phase 4: Technical SEO Audits & Website Health
+			protected.Get("/health/summary", s.handleHealthSummary)
+			protected.Get("/seo/audits/latest", s.handleGetLatestAudit)
+			protected.Get("/seo/audits/compare", s.handleCompareAudits)
+			protected.Get("/seo/findings", s.handleListSEOFindings)
+			protected.Get("/seo/findings/{id}", s.handleGetSEOFinding)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/seo/audit", s.handleRunSEOAudit)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/seo/findings/{id}", s.handleUpdateSEOFinding)
+
+			// Phase 4: Keyword Intelligence
+			protected.Get("/keywords/summary", s.handleKeywordSummary)
+			protected.Get("/keywords/opportunities", s.handleListKeywordOpportunities)
+			protected.Get("/keywords/associations", s.handleListKeywordAssociations)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/keywords/analyze", s.handleAnalyzeKeywords)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/keywords/opportunities/{id}", s.handleUpdateKeywordOpportunity)
+
+			// Phase 4: PageSpeed Insights v5
+			protected.Get("/pagespeed/status", s.handlePageSpeedStatus)
+			protected.Get("/pagespeed/audits", s.handleListPageSpeedAudits)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/pagespeed/audit", s.handleRunPageSpeedAudit)
+
+			// Phase 4: Unified Intelligence & Competitors
+			protected.Get("/intelligence/opportunities", s.handleListSEOOpportunities)
+			protected.Get("/intelligence/opportunities/{id}", s.handleGetSEOOpportunity)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/intelligence/refresh", s.handleRefreshIntelligence)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/intelligence/opportunities/{id}", s.handleUpdateSEOOpportunity)
+
+			protected.Get("/competitors", s.handleListCompetitors)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/competitors/analyze", s.handleAnalyzeCompetitor)
 		})
 	})
 

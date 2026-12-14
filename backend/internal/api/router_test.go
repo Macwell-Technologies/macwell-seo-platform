@@ -35,6 +35,24 @@ type memoryStore struct {
 	inspections []db.GSCURLInspectionRecord
 	ga4Rows     []db.GA4MetricInput
 	gbpLocs     []db.GBPLocationRecord
+
+	// Phase 4 in-memory state
+	crawlRuns   map[uint64]db.CrawlRunRecord
+	crawlQueue  map[uint64][]memQueueItem
+	crawlPages  map[uint64][]db.CrawledPageRecord
+	crawlLinks  map[uint64][]db.CrawlLinkRecord
+	crawlAssets map[uint64][]db.CrawlAssetRecord
+	crawlSD     map[uint64][]db.StructuredDataRecord
+	seoIssues   map[string]db.SEOFindingRecord
+	auditRuns   []db.SEOAuditRunRecord
+	ruleResults map[uint64][]db.SEORuleResultRecord
+	kwOpps      []db.KeywordOpportunityRecord
+	kwAssocs    []db.KeywordPageAssociationRecord
+	psiAudits   []db.PageSpeedAuditRecord
+	seoOpps     map[string]db.SEOOpportunityRecord
+	competitors []db.CompetitorSnapshotRecord
+	pillars     []db.ServicePillarRecord
+	seqCounter  uint64
 }
 
 func newMemoryStore() *memoryStore {

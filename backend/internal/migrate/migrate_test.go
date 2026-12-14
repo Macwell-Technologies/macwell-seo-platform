@@ -92,17 +92,25 @@ func TestLiveDatabaseMigrationRoundTrip(t *testing.T) {
 		DBTLSMode:  "false",
 	}
 
+	entries, _ := fs.ReadDir(migrations.FS, ".")
+	expectedVersion := uint(0)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".up.sql") {
+			expectedVersion++
+		}
+	}
+
 	// Ensure clean baseline, migrate up, verify version, roll back all steps, and re-apply.
-	_ = DownSteps(cfg, 10)
+	_ = DownSteps(cfg, 20)
 	if err := Up(cfg); err != nil {
 		t.Fatalf("Up failed: %v", err)
 	}
 	v, dirty, err := Version(cfg)
-	if err != nil || dirty || v != 3 {
-		t.Fatalf("unexpected migration version after Up: v=%d dirty=%v err=%v", v, dirty, err)
+	if err != nil || dirty || v != expectedVersion {
+		t.Fatalf("unexpected migration version after Up: v=%d expected=%d dirty=%v err=%v", v, expectedVersion, dirty, err)
 	}
 
-	if err := DownSteps(cfg, 3); err != nil {
+	if err := DownSteps(cfg, int(expectedVersion)); err != nil { // #nosec G115 -- small bounded file count
 		t.Fatalf("DownSteps failed: %v", err)
 	}
 	v, dirty, err = Version(cfg)
@@ -115,7 +123,6 @@ func TestLiveDatabaseMigrationRoundTrip(t *testing.T) {
 	}
 
 	var keys []string
-	entries, _ := fs.ReadDir(migrations.FS, ".")
 	for _, e := range entries {
 		keys = append(keys, e.Name())
 	}

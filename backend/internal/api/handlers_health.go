@@ -38,7 +38,7 @@ func (s *Server) handleAPIHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"service":     "macwell-seo-platform",
-		"phase":       "2-foundation",
+		"phase":       "4-seo-intelligence",
 		"environment": s.cfg.AppEnv,
 		"db_status":   dbStatus,
 		"timestamp":   time.Now().UTC().Format(time.RFC3339),

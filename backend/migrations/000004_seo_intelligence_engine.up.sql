@@ -1,0 +1,275 @@
+-- Phase 4: Safe Crawler, Deterministic Technical SEO Audit, Keyword Intelligence,
+-- PageSpeed Insights v5, Unified Opportunities, and Competitor Snapshots
+-- Compatible with MySQL 8.0.46 (InnoDB, utf8mb4_unicode_ci)
+
+ALTER TABLE crawl_runs
+    ADD COLUMN max_pages INT UNSIGNED NOT NULL DEFAULT 250 AFTER robots_checked,
+    ADD COLUMN max_depth TINYINT UNSIGNED NOT NULL DEFAULT 4 AFTER max_pages,
+    ADD COLUMN delay_ms INT UNSIGNED NOT NULL DEFAULT 500 AFTER max_depth,
+    ADD COLUMN concurrency TINYINT UNSIGNED NOT NULL DEFAULT 2 AFTER delay_ms,
+    ADD COLUMN urls_discovered INT UNSIGNED NOT NULL DEFAULT 0 AFTER pages_crawled,
+    ADD COLUMN pages_failed INT UNSIGNED NOT NULL DEFAULT 0 AFTER urls_discovered,
+    ADD COLUMN config_json JSON NULL AFTER sitemap_urls_found,
+    ADD COLUMN cancel_requested TINYINT(1) NOT NULL DEFAULT 0 AFTER error_message;
+
+ALTER TABLE crawled_pages
+    ADD COLUMN requested_url VARCHAR(2048) NOT NULL DEFAULT '' AFTER site_id,
+    ADD COLUMN depth TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER final_url,
+    ADD COLUMN h2_count SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER h1_count,
+    ADD COLUMN h2_texts_json JSON NULL AFTER h2_count,
+    ADD COLUMN outbound_external_links INT UNSIGNED NOT NULL DEFAULT 0 AFTER outbound_internal_links,
+    ADD COLUMN images_total INT UNSIGNED NOT NULL DEFAULT 0 AFTER outbound_external_links,
+    ADD COLUMN is_indexable TINYINT(1) NOT NULL DEFAULT 1 AFTER has_viewport,
+    ADD COLUMN content_hash CHAR(64) NOT NULL DEFAULT '' AFTER is_indexable,
+    ADD COLUMN headers_meta_json JSON NULL AFTER content_hash,
+    ADD INDEX idx_crawled_content_hash (crawl_run_id, content_hash);
+
+CREATE TABLE IF NOT EXISTS crawl_assets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    crawl_run_id BIGINT UNSIGNED NOT NULL,
+    crawled_page_id BIGINT UNSIGNED NOT NULL,
+    asset_url VARCHAR(2048) NOT NULL,
+    asset_hash CHAR(64) NOT NULL,
+    asset_type ENUM('image', 'script', 'stylesheet', 'other') NOT NULL DEFAULT 'image',
+    alt_text VARCHAR(512) NOT NULL DEFAULT '',
+    has_alt TINYINT(1) NOT NULL DEFAULT 0,
+    width_attr VARCHAR(32) NOT NULL DEFAULT '',
+    height_attr VARCHAR(32) NOT NULL DEFAULT '',
+    has_dimensions TINYINT(1) NOT NULL DEFAULT 0,
+    content_type VARCHAR(128) NOT NULL DEFAULT '',
+    content_bytes INT UNSIGNED NOT NULL DEFAULT 0,
+    format_hint VARCHAR(32) NOT NULL DEFAULT '',
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_crawl_assets_page (crawl_run_id, crawled_page_id),
+    KEY idx_crawl_assets_hash (crawl_run_id, asset_hash),
+    CONSTRAINT fk_crawl_assets_run FOREIGN KEY (crawl_run_id) REFERENCES crawl_runs (id) ON DELETE CASCADE,
+    CONSTRAINT fk_crawl_assets_page FOREIGN KEY (crawled_page_id) REFERENCES crawled_pages (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS crawl_url_queue (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    crawl_run_id BIGINT UNSIGNED NOT NULL,
+    url VARCHAR(2048) NOT NULL,
+    url_hash CHAR(64) NOT NULL,
+    depth TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    source_type ENUM('seed', 'sitemap', 'link') NOT NULL DEFAULT 'link',
+    status ENUM('pending', 'processing', 'done', 'skipped', 'failed') NOT NULL DEFAULT 'pending',
+    retry_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    error_message VARCHAR(512) NOT NULL DEFAULT '',
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_crawl_queue_run_url (crawl_run_id, url_hash),
+    KEY idx_crawl_queue_status (crawl_run_id, status, depth, id),
+    CONSTRAINT fk_crawl_queue_run FOREIGN KEY (crawl_run_id) REFERENCES crawl_runs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS seo_audit_runs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    site_id BIGINT UNSIGNED NOT NULL,
+    crawl_run_id BIGINT UNSIGNED NOT NULL,
+    health_score SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    pages_evaluated INT UNSIGNED NOT NULL DEFAULT 0,
+    findings_total INT UNSIGNED NOT NULL DEFAULT 0,
+    findings_new INT UNSIGNED NOT NULL DEFAULT 0,
+    findings_recurring INT UNSIGNED NOT NULL DEFAULT 0,
+    findings_resolved INT UNSIGNED NOT NULL DEFAULT 0,
+    findings_regressed INT UNSIGNED NOT NULL DEFAULT 0,
+    critical_count INT UNSIGNED NOT NULL DEFAULT 0,
+    high_count INT UNSIGNED NOT NULL DEFAULT 0,
+    medium_count INT UNSIGNED NOT NULL DEFAULT 0,
+    low_count INT UNSIGNED NOT NULL DEFAULT 0,
+    info_count INT UNSIGNED NOT NULL DEFAULT 0,
+    rule_summary_json JSON NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_seo_audit_crawl (crawl_run_id),
+    KEY idx_seo_audit_site_created (site_id, created_at),
+    CONSTRAINT fk_seo_audit_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE,
+    CONSTRAINT fk_seo_audit_crawl FOREIGN KEY (crawl_run_id) REFERENCES crawl_runs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE seo_issues
+    ADD COLUMN finding_key CHAR(64) NOT NULL DEFAULT '' AFTER crawled_page_id,
+    ADD COLUMN affected_url VARCHAR(2048) NOT NULL DEFAULT '' AFTER title,
+    ADD COLUMN explanation TEXT NULL AFTER evidence,
+    ADD COLUMN confidence DOUBLE NOT NULL DEFAULT 1.0 AFTER recommendation,
+    ADD COLUMN measurement_kind ENUM('observed', 'calculated', 'inferred') NOT NULL DEFAULT 'observed' AFTER confidence,
+    ADD COLUMN lifecycle_state ENUM('new', 'recurring', 'resolved', 'regressed') NOT NULL DEFAULT 'new' AFTER status,
+    ADD COLUMN first_detected_at DATETIME(6) NULL AFTER lifecycle_state,
+    ADD COLUMN last_detected_at DATETIME(6) NULL AFTER first_detected_at,
+    ADD COLUMN occurrence_count INT UNSIGNED NOT NULL DEFAULT 1 AFTER last_detected_at;
+
+UPDATE seo_issues
+SET finding_key = SHA2(CONCAT(site_id, ':', id, ':', rule_code), 256)
+WHERE finding_key = '';
+
+ALTER TABLE seo_issues
+    ADD UNIQUE KEY uq_seo_issues_site_finding (site_id, finding_key),
+    ADD INDEX idx_seo_issues_category (site_id, category, status);
+
+CREATE TABLE IF NOT EXISTS seo_rule_results (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    audit_run_id BIGINT UNSIGNED NOT NULL,
+    crawl_run_id BIGINT UNSIGNED NOT NULL,
+    site_id BIGINT UNSIGNED NOT NULL,
+    rule_code VARCHAR(64) NOT NULL,
+    category VARCHAR(64) NOT NULL,
+    severity ENUM('critical', 'high', 'medium', 'low', 'info') NOT NULL DEFAULT 'medium',
+    pages_checked INT UNSIGNED NOT NULL DEFAULT 0,
+    affected_count INT UNSIGNED NOT NULL DEFAULT 0,
+    new_count INT UNSIGNED NOT NULL DEFAULT 0,
+    recurring_count INT UNSIGNED NOT NULL DEFAULT 0,
+    resolved_count INT UNSIGNED NOT NULL DEFAULT 0,
+    regressed_count INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_seo_rule_audit (audit_run_id, rule_code),
+    KEY idx_seo_rule_site (site_id, rule_code),
+    CONSTRAINT fk_seo_rule_audit FOREIGN KEY (audit_run_id) REFERENCES seo_audit_runs (id) ON DELETE CASCADE,
+    CONSTRAINT fk_seo_rule_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS keyword_opportunities (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    site_id BIGINT UNSIGNED NOT NULL,
+    service_pillar_id BIGINT UNSIGNED NULL,
+    query_text VARCHAR(512) NOT NULL,
+    query_hash CHAR(64) NOT NULL,
+    associated_page_url VARCHAR(2048) NOT NULL DEFAULT '',
+    page_url_hash CHAR(64) NOT NULL DEFAULT '',
+    search_intent ENUM('informational', 'commercial', 'transactional', 'navigational', 'local') NOT NULL DEFAULT 'commercial',
+    clicks BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    impressions BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    ctr DOUBLE NOT NULL DEFAULT 0,
+    avg_position DOUBLE NOT NULL DEFAULT 0,
+    prev_clicks BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    prev_impressions BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    prev_avg_position DOUBLE NOT NULL DEFAULT 0,
+    impressions_change_pct DOUBLE NOT NULL DEFAULT 0,
+    clicks_change BIGINT NOT NULL DEFAULT 0,
+    position_delta DOUBLE NOT NULL DEFAULT 0,
+    opportunity_type VARCHAR(64) NOT NULL,
+    opportunity_score DOUBLE NOT NULL DEFAULT 0,
+    score_breakdown_json JSON NULL,
+    confidence DOUBLE NOT NULL DEFAULT 0.5,
+    estimated_effort ENUM('low', 'medium', 'high') NOT NULL DEFAULT 'medium',
+    is_estimate TINYINT(1) NOT NULL DEFAULT 0,
+    recommended_action TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    status ENUM('open', 'in_progress', 'completed', 'dismissed') NOT NULL DEFAULT 'open',
+    detected_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_kw_opp_site_query_type (site_id, query_hash, opportunity_type),
+    KEY idx_kw_opp_score (site_id, opportunity_score),
+    KEY idx_kw_opp_pillar (site_id, service_pillar_id),
+    KEY idx_kw_opp_type_status (site_id, opportunity_type, status),
+    CONSTRAINT fk_kw_opp_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE,
+    CONSTRAINT fk_kw_opp_pillar FOREIGN KEY (service_pillar_id) REFERENCES service_pillars (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS keyword_page_associations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    site_id BIGINT UNSIGNED NOT NULL,
+    query_text VARCHAR(512) NOT NULL,
+    query_hash CHAR(64) NOT NULL,
+    page_url VARCHAR(2048) NOT NULL,
+    page_url_hash CHAR(64) NOT NULL,
+    clicks BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    impressions BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    ctr DOUBLE NOT NULL DEFAULT 0,
+    avg_position DOUBLE NOT NULL DEFAULT 0,
+    in_title TINYINT(1) NOT NULL DEFAULT 0,
+    in_h1 TINYINT(1) NOT NULL DEFAULT 0,
+    is_primary_target TINYINT(1) NOT NULL DEFAULT 0,
+    impression_share DOUBLE NOT NULL DEFAULT 0,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_kw_page_assoc (site_id, query_hash, page_url_hash),
+    KEY idx_kw_page_query (site_id, query_hash),
+    CONSTRAINT fk_kw_page_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pagespeed_audits (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    site_id BIGINT UNSIGNED NOT NULL,
+    page_url VARCHAR(2048) NOT NULL,
+    url_hash CHAR(64) NOT NULL,
+    strategy ENUM('mobile', 'desktop') NOT NULL DEFAULT 'mobile',
+    status ENUM('completed', 'failed', 'not_configured') NOT NULL DEFAULT 'completed',
+    data_source VARCHAR(64) NOT NULL DEFAULT 'pagespeed_insights_v5',
+    performance_score SMALLINT UNSIGNED NULL,
+    accessibility_score SMALLINT UNSIGNED NULL,
+    best_practices_score SMALLINT UNSIGNED NULL,
+    seo_score SMALLINT UNSIGNED NULL,
+    lab_lcp_ms INT UNSIGNED NULL,
+    lab_cls DOUBLE NULL,
+    lab_fcp_ms INT UNSIGNED NULL,
+    lab_speed_index_ms INT UNSIGNED NULL,
+    lab_tbt_ms INT UNSIGNED NULL,
+    lab_ttfb_ms INT UNSIGNED NULL,
+    field_available TINYINT(1) NOT NULL DEFAULT 0,
+    field_category VARCHAR(64) NOT NULL DEFAULT '',
+    field_lcp_ms INT UNSIGNED NULL,
+    field_inp_ms INT UNSIGNED NULL,
+    field_cls DOUBLE NULL,
+    field_fcp_ms INT UNSIGNED NULL,
+    field_ttfb_ms INT UNSIGNED NULL,
+    opportunities_json JSON NULL,
+    diagnostics_json JSON NULL,
+    error_message VARCHAR(512) NOT NULL DEFAULT '',
+    audited_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_psi_audits_site_url (site_id, url_hash, strategy, audited_at),
+    KEY idx_psi_audits_site_date (site_id, audited_at),
+    CONSTRAINT fk_psi_audits_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS seo_opportunities (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    site_id BIGINT UNSIGNED NOT NULL,
+    opportunity_key CHAR(64) NOT NULL,
+    category VARCHAR(64) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    affected_pages_json JSON NULL,
+    expected_benefit VARCHAR(512) NOT NULL DEFAULT '',
+    confidence DOUBLE NOT NULL DEFAULT 0.5,
+    priority_level ENUM('critical', 'high', 'medium', 'low', 'info') NOT NULL DEFAULT 'medium',
+    priority_score DOUBLE NOT NULL DEFAULT 0,
+    score_inputs_json JSON NULL,
+    estimated_effort ENUM('low', 'medium', 'high') NOT NULL DEFAULT 'medium',
+    measurement_kind ENUM('observed', 'calculated', 'inferred', 'estimated') NOT NULL DEFAULT 'calculated',
+    recommended_action TEXT NOT NULL,
+    related_findings_json JSON NULL,
+    status ENUM('open', 'planned', 'in_progress', 'completed', 'dismissed') NOT NULL DEFAULT 'open',
+    detected_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_seo_opp_site_key (site_id, opportunity_key),
+    KEY idx_seo_opp_site_priority (site_id, status, priority_score),
+    CONSTRAINT fk_seo_opp_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS competitor_snapshots (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    site_id BIGINT UNSIGNED NOT NULL,
+    competitor_url VARCHAR(2048) NOT NULL,
+    url_hash CHAR(64) NOT NULL,
+    competitor_domain VARCHAR(255) NOT NULL,
+    status_code SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    title VARCHAR(512) NOT NULL DEFAULT '',
+    meta_description VARCHAR(1024) NOT NULL DEFAULT '',
+    h1_text VARCHAR(512) NOT NULL DEFAULT '',
+    headings_json JSON NULL,
+    word_count INT UNSIGNED NOT NULL DEFAULT 0,
+    matched_pillars_json JSON NULL,
+    gap_notes VARCHAR(1024) NOT NULL DEFAULT '',
+    fetched_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_competitor_site_url (site_id, url_hash),
+    KEY idx_competitor_site_domain (site_id, competitor_domain),
+    CONSTRAINT fk_competitor_site FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
