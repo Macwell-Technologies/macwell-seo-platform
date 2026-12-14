@@ -1,0 +1,30 @@
+{
+  "name": "macwell-seo-platform-frontend",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3021",
+    "build": "next build",
+    "start": "next start -p 3021 -H 0.0.0.0",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "framer-motion": "^15.0.2",
+    "lucide-react": "^1.91.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^9.26.0",
+    "eslint-config-next": "16.5.1",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.3.5",
+    "vitest": "^5.1.2"
+  }
+}
