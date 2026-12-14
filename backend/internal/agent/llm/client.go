@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -443,11 +444,16 @@ func (c *Client) callModelWithCreds(ctx context.Context, baseURL, apiKey, model,
 		return CompletionResult{}, "error", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Macwell-SEO-Platform/1.0")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
 	resp, err := c.httpClient.Do(req)                                // #nosec G107 -- endpoint derived from administrator LITELLM_BASE_URL
 	latency := uint32(maxInt64(0, time.Since(start).Milliseconds())) // #nosec G115 -- non-negative latency
 	if err != nil {
+		if c.log != nil {
+			c.log.Warn("llm transport error", "model", model, "error", err.Error())
+		}
 		return CompletionResult{ModelUsed: model, LatencyMS: latency}, "unavailable", err
 	}
 	defer resp.Body.Close()
@@ -457,10 +463,16 @@ func (c *Client) callModelWithCreds(ctx context.Context, baseURL, apiKey, model,
 		return CompletionResult{ModelUsed: model, LatencyMS: latency}, "error", err
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
+		if c.log != nil {
+			c.log.Warn("llm rate limited", "model", model, "status", resp.StatusCode)
+		}
 		return CompletionResult{ModelUsed: model, LatencyMS: latency}, "rate_limited", errors.New("litellm returned 429 rate limited")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return CompletionResult{ModelUsed: model, LatencyMS: latency}, "error", errors.New("litellm non-2xx response status")
+		if c.log != nil {
+			c.log.Warn("llm non-2xx response", "model", model, "status", resp.StatusCode)
+		}
+		return CompletionResult{ModelUsed: model, LatencyMS: latency}, "error", fmt.Errorf("llm status %d", resp.StatusCode)
 	}
 
 	var parsed struct {

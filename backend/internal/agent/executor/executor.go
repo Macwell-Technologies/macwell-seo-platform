@@ -332,11 +332,30 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 		}
 
 		checkSHA := ch.CommitSHA
+		if ch.DeploymentStatus == "pending" && ch.PRNumber != nil && *ch.PRNumber > 0 {
+			if prState, pErr := e.github.GetPullRequestState(ctx, ch.RepoOwner, ch.RepoName, *ch.PRNumber); pErr == nil {
+				if prState.Merged && prState.MergeCommitSHA != "" {
+					_ = e.store.UpdateGitHubChangeMerged(ctx, ch.ID, prState.MergeCommitSHA, "merged_deploying",
+						fmt.Sprintf("PR #%d merged (%s); verifying production deployment", *ch.PRNumber, prState.MergeCommitSHA))
+					ch.DeploymentStatus = "merged_deploying"
+					ch.MergedCommitSHA = prState.MergeCommitSHA
+					checkSHA = prState.MergeCommitSHA
+				} else if strings.EqualFold(prState.State, "closed") && !prState.Merged {
+					if uErr := e.store.UpdateGitHubChangeVerification(ctx, ch.ID, ch.CIStatus, "attention_required",
+						fmt.Sprintf("PR #%d was closed on GitHub without merging.", *ch.PRNumber), "", nil); uErr == nil {
+						updated++
+					}
+					continue
+				}
+			}
+		}
 		if ch.DeploymentStatus == "merged_deploying" && ch.MergedCommitSHA != "" {
 			checkSHA = ch.MergedCommitSHA
 		}
 		ciRes, err := e.github.GetCommitCIStatus(ctx, ch.RepoOwner, ch.RepoName, checkSHA)
 		if err != nil {
+			_ = e.store.UpdateGitHubChangeVerification(ctx, ch.ID, ch.CIStatus, ch.DeploymentStatus,
+				"Unable to query GitHub CI/Actions status (ensure Actions: Read-only is enabled on token): "+err.Error(), "", nil)
 			continue
 		}
 		depRes, _ := e.github.GetLatestDeployment(ctx, ch.RepoOwner, ch.RepoName)

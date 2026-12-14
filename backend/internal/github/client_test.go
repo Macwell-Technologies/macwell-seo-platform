@@ -202,3 +202,48 @@ func TestMergePullRequestRequiresPassingCI(t *testing.T) {
 		t.Fatalf("expected clean merge after passing CI, got sha=%q err=%v", mergeSHA, err)
 	}
 }
+
+func TestGetCommitCIStatusFallsBackToActionsRunsOnFineGrainedPAT403(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/commits/sha403/check-runs":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/actions/runs":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"workflow_runs": []map[string]string{
+					{"name": "Verify, Build & Deploy", "status": "completed", "conclusion": "success"},
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/pulls/7":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"state":            "closed",
+				"merged":           true,
+				"merge_commit_sha": "merged777",
+				"head":             map[string]string{"sha": "sha403"},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cl := NewClient(config.Config{
+		GitHubAPIBaseURL:  srv.URL,
+		WebsiteRepoOwner:  "savangajera7",
+		WebsiteRepoName:   "macwell",
+		WebsiteRepoBranch: "main",
+		WebsiteRepoToken:  "fine-grained-pat",
+	}, nil)
+
+	ci, err := cl.GetCommitCIStatus(context.Background(), "savangajera7", "macwell", "sha403")
+	if err != nil || ci.Status != "success" || ci.TotalCount != 1 {
+		t.Fatalf("expected Actions fallback to succeed, got %+v err=%v", ci, err)
+	}
+
+	prState, err := cl.GetPullRequestState(context.Background(), "savangajera7", "macwell", 7)
+	if err != nil || !prState.Merged || prState.MergeCommitSHA != "merged777" {
+		t.Fatalf("unexpected GetPullRequestState: %+v err=%v", prState, err)
+	}
+}

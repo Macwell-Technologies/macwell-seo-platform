@@ -371,7 +371,7 @@ func (s *Server) handleAnalyzeInternalLinks(w http.ResponseWriter, r *http.Reque
 
 	suggestions := []db.InternalLinkSuggestionInput{}
 	for _, p := range pages {
-		if p.StatusCode != 200 || isRootPath(p.URL) || p.URL == sourceCandidate {
+		if p.StatusCode != 200 || isRootPath(p.URL) || p.URL == sourceCandidate || !isContentPageURL(p.URL) {
 			continue
 		}
 		if p.InboundInternalLinks <= 1 || strings.Contains(p.URL, "/services/") || strings.Contains(p.URL, "/blog/") {
@@ -654,6 +654,25 @@ func isRootPath(rawURL string) bool {
 		return false
 	}
 	return u.Path == "" || u.Path == "/"
+}
+
+func isContentPageURL(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+	lower := strings.ToLower(u.Path)
+	for _, prefix := range []string{"/brand/", "/icons/", "/_next/", "/static/", "/assets/"} {
+		if strings.HasPrefix(lower, prefix) {
+			return false
+		}
+	}
+	for _, ext := range []string{".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".css", ".js", ".json", ".xml", ".txt", ".pdf", ".woff", ".woff2"} {
+		if strings.HasSuffix(lower, ext) {
+			return false
+		}
+	}
+	return true
 }
 
 func cleanAnchorFromPage(page db.CrawledPageRecord, pillars []db.ServicePillarRecord) string {

@@ -393,7 +393,44 @@ func (c *Client) ApplyBranchCommitAndPR(
 	}, nil
 }
 
-// GetCommitCIStatus queries GitHub check-runs for a commit SHA.
+// PullRequestState captures live merge and open/closed state for a pull request.
+type PullRequestState struct {
+	State          string `json:"state"`
+	Merged         bool   `json:"merged"`
+	MergeCommitSHA string `json:"merge_commit_sha,omitempty"`
+	HeadSHA        string `json:"head_sha,omitempty"`
+}
+
+// GetPullRequestState reads current open/merged/closed metadata for an existing PR.
+func (c *Client) GetPullRequestState(ctx context.Context, owner, repo string, prNumber uint32) (PullRequestState, error) {
+	if prNumber == 0 {
+		return PullRequestState{}, errors.New("pull request number must be positive")
+	}
+	token, err := c.tokenForRepo(owner, repo)
+	if err != nil {
+		return PullRequestState{}, err
+	}
+	var pr struct {
+		State          string `json:"state"`
+		Merged         bool   `json:"merged"`
+		MergeCommitSHA string `json:"merge_commit_sha"`
+		Head           struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
+	}
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%d", url.PathEscape(owner), url.PathEscape(repo), prNumber), nil, &pr); err != nil {
+		return PullRequestState{}, err
+	}
+	return PullRequestState{
+		State:          pr.State,
+		Merged:         pr.Merged,
+		MergeCommitSHA: pr.MergeCommitSHA,
+		HeadSHA:        pr.Head.SHA,
+	}, nil
+}
+
+// GetCommitCIStatus queries GitHub check-runs, falling back to Actions workflow runs
+// and classic commit statuses when fine-grained PATs lack Checks API access.
 func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string) (CIStatusResult, error) {
 	token, err := c.tokenForRepo(owner, repo)
 	if err != nil {
@@ -407,30 +444,83 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 			Conclusion string `json:"conclusion"`
 		} `json:"check_runs"`
 	}
-	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/commits/%s/check-runs", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha)), nil, &out); err != nil {
-		return CIStatusResult{Status: "unknown"}, err
-	}
-	if out.TotalCount == 0 {
-		return CIStatusResult{Status: "pending", TotalCount: 0, Summary: "No check runs reported yet"}, nil
-	}
-	running := 0
-	failed := 0
-	for _, cr := range out.CheckRuns {
-		if cr.Status != "completed" {
-			running++
-			continue
+	checkErr := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/commits/%s/check-runs", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha)), nil, &out)
+	if checkErr == nil && out.TotalCount > 0 {
+		running := 0
+		failed := 0
+		for _, cr := range out.CheckRuns {
+			if cr.Status != "completed" {
+				running++
+				continue
+			}
+			if cr.Conclusion != "success" && cr.Conclusion != "neutral" && cr.Conclusion != "skipped" {
+				failed++
+			}
 		}
-		if cr.Conclusion != "success" && cr.Conclusion != "neutral" && cr.Conclusion != "skipped" {
-			failed++
+		if failed > 0 {
+			return CIStatusResult{Status: "failure", TotalCount: out.TotalCount, Summary: fmt.Sprintf("%d/%d check run(s) failed", failed, out.TotalCount)}, nil
+		}
+		if running > 0 {
+			return CIStatusResult{Status: "running", TotalCount: out.TotalCount, Summary: fmt.Sprintf("%d check run(s) still running", running)}, nil
+		}
+		return CIStatusResult{Status: "success", TotalCount: out.TotalCount, Summary: fmt.Sprintf("All %d check run(s) passed", out.TotalCount)}, nil
+	}
+
+	// Fallback 1: GitHub Actions workflow_runs endpoint (supported cleanly by Fine-Grained PAT "Actions: Read-only").
+	var wfOut struct {
+		TotalCount   int `json:"total_count"`
+		WorkflowRuns []struct {
+			Name       string `json:"name"`
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
+		} `json:"workflow_runs"`
+	}
+	if wfErr := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/actions/runs?head_sha=%s", url.PathEscape(owner), url.PathEscape(repo), url.QueryEscape(sha)), nil, &wfOut); wfErr == nil {
+		if wfOut.TotalCount > 0 && len(wfOut.WorkflowRuns) > 0 {
+			running := 0
+			failed := 0
+			for _, wr := range wfOut.WorkflowRuns {
+				if wr.Status != "completed" {
+					running++
+					continue
+				}
+				if wr.Conclusion != "success" && wr.Conclusion != "neutral" && wr.Conclusion != "skipped" {
+					failed++
+				}
+			}
+			if failed > 0 {
+				return CIStatusResult{Status: "failure", TotalCount: len(wfOut.WorkflowRuns), Summary: fmt.Sprintf("%d/%d workflow run(s) failed", failed, len(wfOut.WorkflowRuns))}, nil
+			}
+			if running > 0 {
+				return CIStatusResult{Status: "running", TotalCount: len(wfOut.WorkflowRuns), Summary: fmt.Sprintf("%d workflow run(s) still running", running)}, nil
+			}
+			return CIStatusResult{Status: "success", TotalCount: len(wfOut.WorkflowRuns), Summary: fmt.Sprintf("All %d workflow run(s) passed", len(wfOut.WorkflowRuns))}, nil
+		}
+		if checkErr == nil {
+			return CIStatusResult{Status: "pending", TotalCount: 0, Summary: "No check or workflow runs reported yet"}, nil
 		}
 	}
-	if failed > 0 {
-		return CIStatusResult{Status: "failure", TotalCount: out.TotalCount, Summary: fmt.Sprintf("%d/%d check run(s) failed", failed, out.TotalCount)}, nil
+
+	// Fallback 2: Classic combined commit status (supported by "Commit statuses: Read-only").
+	var stOut struct {
+		State      string `json:"state"`
+		TotalCount int    `json:"total_count"`
 	}
-	if running > 0 {
-		return CIStatusResult{Status: "running", TotalCount: out.TotalCount, Summary: fmt.Sprintf("%d check run(s) still running", running)}, nil
+	if stErr := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/commits/%s/status", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha)), nil, &stOut); stErr == nil && stOut.TotalCount > 0 {
+		switch stOut.State {
+		case "success":
+			return CIStatusResult{Status: "success", TotalCount: stOut.TotalCount, Summary: fmt.Sprintf("%d commit status check(s) passed", stOut.TotalCount)}, nil
+		case "failure", "error":
+			return CIStatusResult{Status: "failure", TotalCount: stOut.TotalCount, Summary: "Commit status check failed"}, nil
+		default:
+			return CIStatusResult{Status: "pending", TotalCount: stOut.TotalCount, Summary: "Commit status check pending"}, nil
+		}
 	}
-	return CIStatusResult{Status: "success", TotalCount: out.TotalCount, Summary: fmt.Sprintf("All %d check run(s) passed", out.TotalCount)}, nil
+
+	if checkErr != nil {
+		return CIStatusResult{Status: "unknown", Summary: checkErr.Error()}, checkErr
+	}
+	return CIStatusResult{Status: "pending", TotalCount: 0, Summary: "No check runs reported yet"}, nil
 }
 
 // MergePullRequest squashes an open pull request into its base branch strictly after

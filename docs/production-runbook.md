@@ -172,7 +172,7 @@ Never commit credentials to Git. Configure optional integrations directly in `.e
 
 ### GitHub Autonomous PR Integration
 - Fine-grained PAT scoped strictly to `Macwell-Technologies/macwell-seo-platform`:
-  - **Permissions:** Contents (`Read and write`), Pull requests (`Read and write`), Checks (`Read-only`), Deployments (`Read-only`).
+  - **Permissions:** Actions (`Read-only`), Commit statuses (`Read-only`), Contents (`Read and write`), Pull requests (`Read and write`).
   - Set `GITHUB_TOKEN=...`, `GITHUB_OWNER=Macwell-Technologies`, `GITHUB_REPO=macwell-seo-platform`, `GITHUB_PR_ONLY=true`.
 
 ### Separate Website Source Repository Adapter (`savangajera7/macwell`)
