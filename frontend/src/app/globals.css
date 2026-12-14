@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 :root {
-  --bg-page: #f8fafc;
+  --bg-page: #f7f8fc;
   --bg-surface: #ffffff;
+  --bg-sidebar: #0b1220;
   --text-primary: #0b1220;
   --text-muted: #475569;
   --border-subtle: #e2e8f0;
@@ -18,4 +19,8 @@ body {
 
 h1, h2, h3, h4 {
   font-family: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

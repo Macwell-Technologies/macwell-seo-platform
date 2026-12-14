@@ -175,18 +175,18 @@ export function AgentOverviewClient({
             <StatCard
               label="Pending Approvals"
               value={status?.pending_approvals || 0}
-              helper="Awaiting human review with single-use nonce"
+              helper="Risky or manual changes awaiting your approval"
               badge={
-                <Link href="/agent/approvals" className="text-xs font-medium text-blue-600 hover:underline">
+                <Link href="/agent/approvals" className="text-xs font-medium text-[#2F5BFF] hover:underline">
                   Review Queue
                 </Link>
               }
             />
             <StatCard
-              label="Process Memory & CPU"
+              label="Server Memory & Load"
               value={`${sys.heap_alloc_mb ?? 0} MB`}
-              helper={`Sys: ${sys.sys_mem_mb ?? 0} MB · Load 1m: ${sys.cpu_load_1m ?? 0} · Goroutines: ${sys.goroutines ?? 0}`}
-              badge={<StatusPill tone={sys.any_pressure ? "warning" : "success"}>{sys.any_pressure ? "Pressure" : "Healthy"}</StatusPill>}
+              helper={`Memory: ${sys.sys_mem_mb ?? 0} MB · CPU Load: ${sys.cpu_load_1m ?? 0} · Workers: ${sys.goroutines ?? 0}`}
+              badge={<StatusPill tone={sys.any_pressure ? "warning" : "success"}>{sys.any_pressure ? "Busy" : "Healthy"}</StatusPill>}
             />
           </MotionSection>
 
@@ -219,10 +219,10 @@ export function AgentOverviewClient({
                   </dd>
                 </div>
                 <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between">
-                  <dt className="text-slate-500">Global Kill-Switch (AUTO_PUBLISH_ENABLED)</dt>
+                  <dt className="text-slate-600">Live Website Auto-Publish Switch</dt>
                   <dd>
-                    <StatusPill tone={status?.auto_publish_global ? "warning" : "success"}>
-                      {status?.auto_publish_global ? "Enabled" : "Disabled (All Changes Require Approval)"}
+                    <StatusPill tone={status?.auto_publish_global ? "success" : "warning"}>
+                      {status?.auto_publish_global ? "Live Automation Active" : "Paused (Requires Manual Approval)"}
                     </StatusPill>
                   </dd>
                 </div>

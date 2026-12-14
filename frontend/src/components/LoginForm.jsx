@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Lock, ShieldCheck } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
@@ -47,15 +48,20 @@ export function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <MotionSection className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B1220] text-base font-bold text-white">
-            M
-          </div>
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0B1220] via-[#101B33] to-[#0B1220] px-4 py-12">
+      <MotionSection className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-xl">
+        <div className="space-y-3 border-b border-slate-100 pb-5">
+          <Image
+            src="/brand/macwell-logo-color-on-light.svg"
+            alt="Macwell Technologies"
+            width={160}
+            height={56}
+            priority
+            className="h-8 w-auto"
+          />
           <div>
-            <h1 className="text-xl font-semibold text-slate-950">Macwell SEO Platform</h1>
-            <p className="text-xs text-slate-500">Sign in to manage macwelltechnologies.com</p>
+            <h1 className="text-xl font-bold text-[#0B1220]">Macwell SEO Platform</h1>
+            <p className="text-xs text-slate-600">Sign in to manage macwelltechnologies.com</p>
           </div>
         </div>
 

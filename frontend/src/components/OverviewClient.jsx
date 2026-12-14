@@ -10,12 +10,12 @@ import { StatCard } from "@/components/StatCard";
 import { StatusPill } from "@/components/StatusPill";
 
 const INTEGRATION_LABELS = [
-  { key: "google_search_console", label: "Google Search Console", phase: "Phase 3" },
-  { key: "google_analytics_4", label: "Google Analytics 4 (Optional)", phase: "Phase 3" },
-  { key: "google_business", label: "Google Business Profile (Gated)", phase: "Phase 3" },
-  { key: "pagespeed_insights", label: "PageSpeed Insights v5", phase: "Phase 4" },
-  { key: "github", label: "GitHub Repository Automation", phase: "Phase 5" },
-  { key: "litellm", label: "LiteLLM Optimizer (Optional)", phase: "Phase 5" },
+  { key: "google_search_console", label: "Google Search Console", role: "Queries, Rankings & Sitemaps" },
+  { key: "google_analytics_4", label: "Google Analytics 4", role: "Organic Traffic & Engagement" },
+  { key: "google_business", label: "Google Business Profile", role: "Local Listing (Optional)" },
+  { key: "pagespeed_insights", label: "PageSpeed Insights", role: "Mobile & Desktop Speed Checks" },
+  { key: "github", label: "GitHub Automation", role: "Branch & Pull Request Safety" },
+  { key: "litellm", label: "AI Writer & Peer Reviewer", role: "Multi-Provider AI Pool" },
 ];
 
 function integrationBadgeTone(status) {
@@ -93,39 +93,39 @@ export function OverviewClient({ initialData, initialError = "" }) {
 
       <MotionSection className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard
-          label="Monitored Sites"
+          label="Monitored Websites"
           value={ov.sites_count}
-          helper={ov.sites_count === 0 ? "Register macwelltechnologies.com in Settings" : "Active target properties"}
-          badge={<StatusPill tone={ov.sites_count > 0 ? "success" : "neutral"}>{ov.sites_count > 0 ? "Configured" : "Empty"}</StatusPill>}
+          helper={ov.sites_count === 0 ? "Add macwelltechnologies.com in Settings" : "Active properties under monitoring"}
+          badge={<StatusPill tone={ov.sites_count > 0 ? "success" : "neutral"}>{ov.sites_count > 0 ? "Active" : "Empty"}</StatusPill>}
         />
         <StatCard
-          label="Connected Integrations"
+          label="Connected Services"
           value={ov.connected_integrations}
-          helper="Official Google APIs & external connectors"
-          badge={<StatusPill tone="neutral">Phase 3</StatusPill>}
+          helper="Google APIs, GitHub automation & AI providers"
+          badge={<StatusPill tone="info">Integrations</StatusPill>}
         />
         <StatCard
-          label="Completed / Queued Crawls"
+          label="Website Crawls Run"
           value={ov.crawl_runs_count}
-          helper="Technical SEO crawls executed by Go engine"
-          badge={<StatusPill tone="neutral">Phase 4</StatusPill>}
+          helper="Technical audits completed across your pages"
+          badge={<StatusPill tone="neutral">Site Crawler</StatusPill>}
         />
         <StatCard
           label="Open Technical Issues"
           value={ov.open_issues_count}
-          helper="Detected crawl findings awaiting action"
-          badge={<StatusPill tone="neutral">Verified Only</StatusPill>}
+          helper="Verified crawl findings waiting for fix"
+          badge={<StatusPill tone={ov.open_issues_count > 0 ? "warning" : "success"}>Verified Only</StatusPill>}
         />
         <StatCard
           label="Tracked Keywords"
           value={ov.keywords_count}
-          helper="GSC queries, on-page terms & approved estimates"
-          badge={<StatusPill tone="neutral">Phase 4</StatusPill>}
+          helper="Real search queries and content opportunities"
+          badge={<StatusPill tone="neutral">Search Data</StatusPill>}
         />
         <StatCard
-          label="Pending Optimizations"
+          label="Queued SEO Updates"
           value={ov.pending_proposals_count}
-          helper="Proposals queued for review and approval"
+          helper="Tasks waiting for review or automatic execution"
           badge={<StatusPill tone="info">Protected</StatusPill>}
         />
       </MotionSection>
@@ -135,7 +135,7 @@ export function OverviewClient({ initialData, initialError = "" }) {
           <EmptyState
             icon={Database}
             title="No search telemetry or crawl data collected yet"
-            description="Phase 2 foundation is active and connected to MySQL. Search Console metrics, crawl issues, and keyword trends remain empty rather than displaying placeholder numbers until Phase 3 integrations and Phase 4 crawls run."
+            description="Your database is connected and ready. Search Console rankings, crawl findings, and keyword opportunities stay truthfully empty until you connect Google Services or run your first Technical SEO crawl."
             action={
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Link
@@ -178,10 +178,10 @@ export function OverviewClient({ initialData, initialError = "" }) {
               return (
                 <li key={item.key} className="flex items-center justify-between py-2.5 text-sm">
                   <div>
-                    <p className="font-medium text-slate-800">{item.label}</p>
-                    <p className="text-xs text-slate-500">Module: {item.phase}</p>
+                    <p className="font-medium text-slate-900">{item.label}</p>
+                    <p className="text-xs text-slate-500">{item.role}</p>
                   </div>
-                  <StatusPill tone={integrationBadgeTone(status)}>{status}</StatusPill>
+                  <StatusPill tone={integrationBadgeTone(status)}>{status.replaceAll("_", " ")}</StatusPill>
                 </li>
               );
             })}
@@ -190,25 +190,25 @@ export function OverviewClient({ initialData, initialError = "" }) {
 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-950">Phase 2 Foundation Checklist</h2>
+            <h2 className="text-base font-semibold text-slate-950">Safety &amp; Autonomous Pipeline</h2>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           </div>
           <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>Go modular monolith REST API &amp; OpenAPI 3.1 active</span>
+              <span>Official Google Search Console, GA4 &amp; PageSpeed APIs encrypted at rest</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>Argon2id authentication, HttpOnly sessions &amp; RBAC enabled</span>
+              <span>Polite, SSRF-protected website crawler respecting robots.txt</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>MySQL 8.0 compatible schema migrations prepared</span>
+              <span>Cross-model AI peer review + green GitHub CI required before live merge</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>Global automatic publishing disabled by default</span>
+              <span>Full pull-request history and instant Git rollback on every website edit</span>
             </li>
           </ul>
         </section>

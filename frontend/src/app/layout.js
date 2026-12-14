@@ -16,13 +16,21 @@ const spaceGrotesk = Space_Grotesk({
 
 export const metadata = {
   title: "Macwell SEO Platform",
-  description: "Open-source SEO automation and website optimization platform for macwelltechnologies.com",
+  description: "Autonomous SEO & website optimization control center for macwelltechnologies.com",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/brand/macwell-icon-navy.svg", type: "image/svg+xml" },
+      { url: "/icons/favicon-32.png", type: "image/png", sizes: "32x32" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon-180.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">{children}</body>
+      <body className="min-h-screen bg-[#f7f8fc] text-[#0b1220] antialiased">{children}</body>
     </html>
   );
 }

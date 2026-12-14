@@ -393,84 +393,84 @@ export function IntegrationsClient({ initialData, initialError = "", userRole = 
         </MotionSection>
       )}
 
-      <MotionSection className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+      <MotionSection className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">GitHub Repository Automation</h2>
-              <p className="mt-1 text-xs text-slate-500">Platform repo {data?.github_repo || "Macwell-Technologies/macwell-seo-platform"}</p>
+              <h2 className="text-sm font-semibold text-[#0B1220]">SEO Platform GitHub Repo</h2>
+              <p className="mt-1 text-xs text-slate-500">{data?.github_repo || "Macwell-Technologies/macwell-seo-platform"}</p>
             </div>
             <StatusPill tone={data?.github_configured ? "success" : "neutral"}>
-              {data?.github_configured ? "Configured" : "Setup Required"}
+              {data?.github_configured ? "Connected" : "Setup Required"}
             </StatusPill>
           </div>
-          <p className="mt-3 text-xs text-slate-600">
+          <p className="mt-3 text-xs leading-relaxed text-slate-600">
             {data?.github_configured
-              ? `Token configured on server (${data?.github_pr_only !== false ? "PR-only protected workflow" : "branch workflow"}). Tokens remain redacted from browser responses.`
-              : "Set GITHUB_TOKEN, GITHUB_OWNER, and GITHUB_REPO in server environment to enable isolated branch and pull-request execution."}
+              ? `Configured (${data?.github_pr_only !== false ? "Pull-request workflow active" : "branch workflow"}). Tokens remain encrypted on the server.`
+              : "Set GITHUB_TOKEN, GITHUB_OWNER, and GITHUB_REPO on the server to enable isolated branch and pull-request execution."}
           </p>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Separate Website Repository</h2>
+              <h2 className="text-sm font-semibold text-[#0B1220]">Live Website Repository</h2>
               <p className="mt-1 text-xs text-slate-500">
-                {data?.website_repo || "Not connected"} ({data?.website_repo_framework || "nextjs-ts-pnpm"})
+                {data?.website_repo || "Not connected"} · {data?.website_repo_framework || "nextjs-ts-pnpm"}
               </p>
             </div>
             <StatusPill tone={data?.website_repo_configured ? "success" : "neutral"}>
-              {data?.website_repo_configured ? "Configured" : "Setup Required"}
+              {data?.website_repo_configured ? "Connected" : "Setup Required"}
             </StatusPill>
           </div>
-          <p className="mt-3 text-xs text-slate-600">
+          <p className="mt-3 text-xs leading-relaxed text-slate-600">
             {data?.website_repo_configured
-              ? `Isolated ${data?.website_pr_only !== false ? "PR-only" : "branch"} adapter enabled for website SEO proposals; requires pnpm lint & pnpm build CI before deploy.`
-              : "Set WEBSITE_REPO_OWNER, WEBSITE_REPO_NAME, and WEBSITE_REPO_TOKEN on server to route website SEO PRs cleanly."}
+              ? `Writes validated metadata updates to src/data/seo-overrides.json via pull requests and requires passing Next.js CI before merge.`
+              : "Set WEBSITE_REPO_OWNER, WEBSITE_REPO_NAME, and WEBSITE_REPO_TOKEN on server to route live website SEO PRs."}
           </p>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">AI Provider Pool &amp; Peer Reviewer</h2>
-              <p className="mt-1 text-xs text-slate-500">{data?.litellm_model ? `Author: ${data.litellm_model}` : "Advisory reasoning, drafting & cross-model verification"}</p>
+              <h2 className="text-sm font-semibold text-[#0B1220]">AI Provider Pool &amp; Peer Reviewer</h2>
+              <p className="mt-1 text-xs text-slate-500">{data?.litellm_model ? `Author Model: ${data.litellm_model}` : "Multi-model drafting, failover & cross-verification"}</p>
             </div>
             <StatusPill tone={data?.litellm_configured ? "success" : "neutral"}>
-              {data?.litellm_configured ? (data?.ai_reviewer_configured ? "Multi-Provider + Peer Review" : "Configured") : "Optional · Deterministic Mode"}
+              {data?.litellm_configured ? (data?.ai_reviewer_configured ? "Multi-Provider + Peer Review" : "Configured") : "Optional"}
             </StatusPill>
           </div>
-          <p className="mt-3 text-xs text-slate-600">
+          <p className="mt-3 text-xs leading-relaxed text-slate-600">
             {data?.litellm_configured
-              ? "OpenAI-compatible providers run with daily token/USD budgets, failover, and strict deterministic safety bounds."
-              : "Optional: configure LITELLM_* (Author), AI_REVIEWER_* (Cross-model verifier), and AI_SECONDARY_*. Core audits run deterministically without AI."}
+              ? "OpenAI-compatible providers run with daily token/cost limits, automatic failover, and deterministic SEO safety bounds."
+              : "Optional: configure LITELLM_* (Author), AI_REVIEWER_* (Independent verifier), and AI_SECONDARY_* (3rd backup)."}
           </p>
           {Array.isArray(data?.ai_providers) && data.ai_providers.length > 0 ? (
-            <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+            <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
               {data.ai_providers.map((p) => (
                 <li key={`${p.name}-${p.role}`} className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-slate-700">{p.role}</span>
-                  <span className="truncate font-mono">{p.model}</span>
+                  <span className="font-medium capitalize text-slate-800">{p.role}</span>
+                  <span className="truncate font-mono text-[11px] text-slate-600">{p.model}</span>
                 </li>
               ))}
             </ul>
           ) : null}
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">PageSpeed Insights v5 API</h2>
-              <p className="mt-1 text-xs text-slate-500">Lab Lighthouse + CrUX field telemetry</p>
+              <h2 className="text-sm font-semibold text-[#0B1220]">Google PageSpeed Insights</h2>
+              <p className="mt-1 text-xs text-slate-500">Mobile &amp; desktop Core Web Vitals</p>
             </div>
             <StatusPill tone={data?.psi_api_configured ? "success" : "neutral"}>
-              {data?.psi_api_configured ? "Configured" : "Setup Required"}
+              {data?.psi_api_configured ? "Connected" : "Setup Required"}
             </StatusPill>
           </div>
-          <p className="mt-3 text-xs text-slate-600">
+          <p className="mt-3 text-xs leading-relaxed text-slate-600">
             {data?.psi_api_configured
-              ? "GOOGLE_PSI_API_KEY configured on backend with 6-hour caching and daily soft quota cap."
-              : "Set GOOGLE_PSI_API_KEY on the backend to enable quota-guarded mobile and desktop Core Web Vitals checks."}
+              ? "API key active on backend with 6-hour caching and daily quota guardrails."
+              : "Set GOOGLE_PSI_API_KEY on the backend to measure mobile and desktop Core Web Vitals."}
           </p>
         </section>
       </MotionSection>

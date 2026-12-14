@@ -44,9 +44,9 @@ export function AgentChangesClient({ siteID, initialChanges = [], initialImpacts
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">Change History & Deployment Verification</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0B1220]">Live Website Updates &amp; Pull Requests</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Isolated GitHub PR changes, CI check status, production health verification, and continuous learning outcomes.
+            Track every website SEO change: AI peer review verdict, automated CI build checks, merged commit, and rollback status.
           </p>
         </div>
         <button

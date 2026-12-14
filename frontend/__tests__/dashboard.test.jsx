@@ -38,6 +38,7 @@ describe("Dashboard components", () => {
   it("renders LoginForm and validates email/password client-side", async () => {
     render(<LoginForm />);
     expect(screen.getByRole("heading", { name: "Macwell SEO Platform" })).toBeInTheDocument();
+    expect(screen.getByAltText("Macwell Technologies")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Please enter a valid email address.");

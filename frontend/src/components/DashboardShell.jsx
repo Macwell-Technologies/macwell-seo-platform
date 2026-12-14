@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -79,8 +80,8 @@ function SidebarLinks({ pathname, onNavigate }) {
                     onClick={onNavigate}
                     className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                       isCurrent
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
+                        ? "bg-[#2F5BFF] text-white shadow-xs"
+                        : "text-slate-200 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
@@ -90,10 +91,10 @@ function SidebarLinks({ pathname, onNavigate }) {
                     {!item.active ? (
                       <span
                         className={`ml-2 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                          isCurrent ? "bg-blue-500 text-white" : "bg-slate-100 text-slate-500"
+                          isCurrent ? "bg-blue-500 text-white" : "bg-white/10 text-slate-300"
                         }`}
                       >
-                        {item.phase}
+                        {item.statusLabel || "Soon"}
                       </span>
                     ) : null}
                   </Link>
@@ -126,22 +127,28 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen bg-[#f7f8fc] text-[#0b1220]">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0B1220] text-sm font-bold text-white">
-            M
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-950">Macwell SEO</p>
-            <p className="truncate text-xs text-slate-500">Optimization Platform</p>
-          </div>
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-900 bg-[#0B1220] text-white lg:flex">
+        <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+          <Link href="/" className="flex items-center gap-2.5 focus:outline-none">
+            <Image
+              src="/brand/macwell-logo-color-on-dark.svg"
+              alt="Macwell Technologies"
+              width={140}
+              height={50}
+              priority
+              className="h-7 w-auto"
+            />
+          </Link>
+          <span className="rounded-md bg-[#2F5BFF]/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#93ADFF] uppercase">
+            SEO AI
+          </span>
         </div>
         <SidebarLinks pathname={pathname} />
-        <div className="border-t border-slate-200 p-4 text-xs text-slate-500">
-          <p className="font-medium text-slate-700">Phase 4 Intelligence Engine</p>
-          <p className="mt-0.5">Manual Approval Mode Active</p>
+        <div className="border-t border-white/10 p-4 text-xs text-slate-400">
+          <p className="font-semibold text-white">Autonomous SEO Engine</p>
+          <p className="mt-0.5 text-slate-400">24/7 Server Worker · {targetDomain}</p>
         </div>
       </aside>
 
@@ -149,16 +156,22 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
           <div
-            className="fixed inset-0 bg-slate-950/50"
+            className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
-            <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
-              <span className="text-sm font-semibold text-slate-950">Macwell SEO</span>
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#0B1220] text-white shadow-xl">
+            <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+              <Image
+                src="/brand/macwell-logo-color-on-dark.svg"
+                alt="Macwell Technologies"
+                width={130}
+                height={46}
+                className="h-6 w-auto"
+              />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
                 aria-label="Close navigation menu"
               >
                 <X className="h-5 w-5" />
