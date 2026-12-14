@@ -67,6 +67,10 @@ type memoryStore struct {
 	agentImpacts   []db.ChangeImpactRecord
 	agentLLMUsage  []db.LLMUsageInput
 	agentHB        *db.WorkerHeartbeatRecord
+
+	// Social & Business Profile Publishing Hub
+	socialChannels map[string]db.SocialChannelRecord
+	socialPosts    []db.SocialPostRecord
 }
 
 func newMemoryStore() *memoryStore {

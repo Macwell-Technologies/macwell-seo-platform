@@ -346,8 +346,15 @@ func deterministicRouteSuggestion(routePath string, task db.AgentTaskRecord) (st
 	}
 	title := truncatePlain(label+" | Macwell Technologies", 65)
 	desc := strings.TrimSpace(task.Description)
-	if len([]rune(desc)) < 65 {
-		desc = "Macwell Technologies delivers production-grade " + strings.ToLower(label) + ", custom software, web & mobile applications, and reliable API architectures."
+	lowerDesc := strings.ToLower(desc)
+	looksLikeInternalAdvice := len([]rune(desc)) < 65 ||
+		strings.Contains(lowerDesc, "unique meta descriptions") ||
+		strings.Contains(lowerDesc, "differentiate each") ||
+		strings.Contains(lowerDesc, "ensure canonical") ||
+		strings.Contains(lowerDesc, "consolidate duplicate") ||
+		strings.Contains(lowerDesc, "intrinsic width")
+	if looksLikeInternalAdvice {
+		desc = "Macwell Technologies in Amreli, Gujarat delivers production-grade " + strings.ToLower(label) + ", custom software, web & mobile applications, CRM systems, and SaaS engineering."
 	}
 	return title, truncatePlain(desc, 158)
 }

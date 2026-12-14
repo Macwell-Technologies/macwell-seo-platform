@@ -238,4 +238,17 @@ func TestPhase5MySQLPersistenceIntegration(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertWorkerHeartbeat failed: %v", err)
 	}
+
+	// 5. Social & Business Profile Publishing Hub persistence
+	channels, err := store.ListSocialChannels(ctx, site.ID)
+	if err != nil || len(channels) < 7 {
+		t.Fatalf("expected >=7 seeded social channels, got %d err=%v", len(channels), err)
+	}
+	post, err := store.CreateSocialPost(ctx, SocialPostInput{
+		SiteID: site.ID, Title: "Amreli Software Launch", BaseContent: "Custom ERP & SaaS engineering in Amreli, Gujarat.",
+		TargetPlatformsJSON: `["google_business_profile","linkedin"]`, Status: "draft",
+	})
+	if err != nil || post.ID == 0 {
+		t.Fatalf("CreateSocialPost failed: %+v err=%v", post, err)
+	}
 }

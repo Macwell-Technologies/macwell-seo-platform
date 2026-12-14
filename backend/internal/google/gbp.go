@@ -122,6 +122,15 @@ func (s *Service) SyncGBPLocations(ctx context.Context, siteID uint64) (GBPSyncR
 	}, nil
 }
 
+// GetGBPAccessToken returns a refreshed official GBP access token if the user connected GBP OAuth.
+func (s *Service) GetGBPAccessToken(ctx context.Context, siteID uint64) (string, error) {
+	if s == nil {
+		return "", errors.New("google service unavailable")
+	}
+	_, tok, err := s.ensureAccessToken(ctx, siteID, db.ProviderGBP)
+	return tok, err
+}
+
 func isGBPPendingApproval(status int, err error) bool {
 	if status == http.StatusForbidden || status == http.StatusTooManyRequests {
 		var apiErr *googleAPIError

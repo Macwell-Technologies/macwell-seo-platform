@@ -263,6 +263,16 @@ func NewRouterWithSupervisor(
 
 			protected.Get("/reports", s.handleListSEOReports)
 			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/reports/generate", s.handleGenerateSEOReport)
+
+			// Multi-Platform Social & Business Profile Publishing Hub
+			protected.Get("/social/channels", s.handleListSocialChannels)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/social/channels", s.handleCreateSocialChannel)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Put("/social/channels/{platform}", s.handleUpsertSocialChannel)
+			protected.Get("/social/posts", s.handleListSocialPosts)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/social/posts/adapt", s.handleAdaptSocialPost)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/social/posts", s.handleCreateSocialPost)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/social/posts/{id}/publish", s.handlePublishSocialPost)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/social/posts/{id}/mark-published", s.handleMarkSocialPostPublished)
 		})
 	})
 

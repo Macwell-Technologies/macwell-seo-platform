@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -585,4 +586,153 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 	if recDiscV.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 Forbidden for viewer POST /competitors/discover, got %d", recDiscV.Code)
 	}
+
+	// 7. Social & Multi-Platform Publishing Hub: seeded channels + post creation + RBAC
+	reqSC := httptest.NewRequest(http.MethodGet, "/api/v1/social/channels?site_id=1", nil)
+	reqSC.AddCookie(adminCookie)
+	recSC := httptest.NewRecorder()
+	handler.ServeHTTP(recSC, reqSC)
+	if recSC.Code != http.StatusOK || !strings.Contains(recSC.Body.String(), "google_business_profile") {
+		t.Fatalf("GET /social/channels failed: %d body=%s", recSC.Code, recSC.Body.String())
+	}
+
+	reqSP := httptest.NewRequest(http.MethodPost, "/api/v1/social/posts", bytes.NewBufferString(`{"site_id":1,"title":"School ERP Launch","base_content":"Macwell Technologies delivers custom School ERP and WhatsApp CRM systems in Amreli, Gujarat.","link_url":"https://macwelltechnologies.com/work/school-erp","target_platforms":["google_business_profile","linkedin","clutch"],"publish_now":true}`))
+	reqSP.Header.Set("Content-Type", "application/json")
+	reqSP.AddCookie(adminCookie)
+	recSP := httptest.NewRecorder()
+	handler.ServeHTTP(recSP, reqSP)
+	if recSP.Code != http.StatusCreated || !strings.Contains(recSP.Body.String(), `"ready_to_post"`) {
+		t.Fatalf("POST /social/posts failed: %d body=%s", recSP.Code, recSP.Body.String())
+	}
+}
+
+func (m *memoryStore) EnsureDefaultSocialChannels(ctx context.Context, siteID uint64) error {
+	if m.socialChannels == nil {
+		m.socialChannels = map[string]db.SocialChannelRecord{}
+	}
+	defaults := []struct{ plat, name, url, handle string }{
+		{"google_business_profile", "Google Business Profile", "https://share.google/Oq9e4uSKqNqRT9cMF", "Macwell Technologies (Amreli)"},
+		{"instagram", "Instagram", "https://www.instagram.com/macwelltechnologies/", "@macwelltechnologies"},
+		{"facebook", "Facebook Page", "", "Macwell Technologies"},
+		{"linkedin", "LinkedIn", "https://www.linkedin.com/company/macwelltechnologies/", "macwelltechnologies"},
+		{"x", "X (Twitter)", "", "@macwelltech"},
+		{"github", "GitHub", "https://github.com/Macwell-Technologies", "Macwell-Technologies"},
+		{"clutch", "Clutch", "https://clutch.co/profile/macwell-technologies", "macwell-technologies"},
+	}
+	for _, d := range defaults {
+		key := strconv.FormatUint(siteID, 10) + ":" + d.plat
+		if _, ok := m.socialChannels[key]; !ok {
+			m.seqCounter++
+			m.socialChannels[key] = db.SocialChannelRecord{
+				ID: m.seqCounter, SiteID: siteID, Platform: d.plat, DisplayName: d.name,
+				ProfileURL: d.url, Handle: d.handle, PublishMode: "manual_copy", IsEnabled: true,
+			}
+		}
+	}
+	return nil
+}
+
+func (m *memoryStore) ListSocialChannels(ctx context.Context, siteID uint64) ([]db.SocialChannelRecord, error) {
+	_ = m.EnsureDefaultSocialChannels(ctx, siteID)
+	out := []db.SocialChannelRecord{}
+	for _, ch := range m.socialChannels {
+		if ch.SiteID == siteID {
+			out = append(out, ch)
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryStore) GetSocialChannel(ctx context.Context, siteID uint64, platform string) (db.SocialChannelRecord, error) {
+	key := strconv.FormatUint(siteID, 10) + ":" + platform
+	if ch, ok := m.socialChannels[key]; ok {
+		return ch, nil
+	}
+	return db.SocialChannelRecord{}, db.ErrNotFound
+}
+
+func (m *memoryStore) UpsertSocialChannel(ctx context.Context, in db.SocialChannelInput) (db.SocialChannelRecord, error) {
+	_ = m.EnsureDefaultSocialChannels(ctx, in.SiteID)
+	key := strconv.FormatUint(in.SiteID, 10) + ":" + in.Platform
+	ch := m.socialChannels[key]
+	if ch.ID == 0 {
+		m.seqCounter++
+		ch.ID = m.seqCounter
+		ch.SiteID = in.SiteID
+		ch.Platform = in.Platform
+	}
+	if in.DisplayName != "" {
+		ch.DisplayName = in.DisplayName
+	}
+	ch.ProfileURL = in.ProfileURL
+	ch.Handle = in.Handle
+	ch.PublishMode = in.PublishMode
+	ch.TargetIdentifier = in.TargetIdentifier
+	ch.IsEnabled = in.IsEnabled
+	if in.ConfigEncrypted != nil {
+		ch.ConfigEncrypted = *in.ConfigEncrypted
+		ch.HasAPIToken = *in.ConfigEncrypted != ""
+	}
+	m.socialChannels[key] = ch
+	return ch, nil
+}
+
+func (m *memoryStore) UpdateSocialChannelPublishState(ctx context.Context, siteID uint64, platform, status, errMsg string, publishedAt *time.Time) error {
+	key := strconv.FormatUint(siteID, 10) + ":" + platform
+	if ch, ok := m.socialChannels[key]; ok {
+		ch.LastStatus = status
+		ch.LastError = errMsg
+		ch.LastPublishedAt = publishedAt
+		m.socialChannels[key] = ch
+	}
+	return nil
+}
+
+func (m *memoryStore) CreateSocialPost(ctx context.Context, in db.SocialPostInput) (db.SocialPostRecord, error) {
+	m.seqCounter++
+	rec := db.SocialPostRecord{
+		ID: m.seqCounter, SiteID: in.SiteID, Title: in.Title, BaseContent: in.BaseContent,
+		LinkURL: in.LinkURL, ImageURL: in.ImageURL, TargetPlatformsJSON: in.TargetPlatformsJSON,
+		PlatformVariantsJSON: in.PlatformVariantsJSON, Status: in.Status,
+	}
+	m.socialPosts = append(m.socialPosts, rec)
+	return rec, nil
+}
+
+func (m *memoryStore) GetSocialPost(ctx context.Context, id uint64) (db.SocialPostRecord, error) {
+	for _, p := range m.socialPosts {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return db.SocialPostRecord{}, db.ErrNotFound
+}
+
+func (m *memoryStore) ListSocialPosts(ctx context.Context, siteID uint64, limit int) ([]db.SocialPostRecord, error) {
+	var out []db.SocialPostRecord
+	for _, p := range m.socialPosts {
+		if p.SiteID == siteID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryStore) UpdateSocialPost(ctx context.Context, id uint64, status, peerStatus, peerNotes, variantsJSON, resultsJSON string, publishedAt *time.Time) (db.SocialPostRecord, error) {
+	for i := range m.socialPosts {
+		if m.socialPosts[i].ID == id {
+			m.socialPosts[i].Status = status
+			m.socialPosts[i].PeerReviewStatus = peerStatus
+			m.socialPosts[i].PeerReviewNotes = peerNotes
+			if variantsJSON != "" {
+				m.socialPosts[i].PlatformVariantsJSON = variantsJSON
+			}
+			if resultsJSON != "" {
+				m.socialPosts[i].PublishResultsJSON = resultsJSON
+			}
+			m.socialPosts[i].PublishedAt = publishedAt
+			return m.socialPosts[i], nil
+		}
+	}
+	return db.SocialPostRecord{}, db.ErrNotFound
 }

@@ -24,6 +24,7 @@ import { PerformanceClient } from "@/components/PerformanceClient";
 import { RankingsClient } from "@/components/RankingsClient";
 import { ReportsClient } from "@/components/ReportsClient";
 import { SearchConsoleClient } from "@/components/SearchConsoleClient";
+import { SocialHubClient } from "@/components/SocialHubClient";
 import { TechnicalAuditClient } from "@/components/TechnicalAuditClient";
 import { WebsiteHealthClient } from "@/components/WebsiteHealthClient";
 import { ALL_NAV_ITEMS } from "@/lib/navigation";
@@ -37,8 +38,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Dashboard components", () => {
-  it("renders all 24 live dashboard navigation entries including Autonomous Agent & Growth modules", () => {
-    expect(ALL_NAV_ITEMS).toHaveLength(24);
+  it("renders all 25 live dashboard navigation entries including Autonomous Agent, Growth & Publishing Hub", () => {
+    expect(ALL_NAV_ITEMS).toHaveLength(25);
     expect(ALL_NAV_ITEMS.every((item) => item.active === true)).toBe(true);
   });
 
@@ -256,5 +257,19 @@ describe("Dashboard components", () => {
 
     render(<ReportsClient siteID={1} initialReports={[]} userRole="admin" />);
     expect(screen.getByText("No SEO performance reports generated yet")).toBeInTheDocument();
+
+    render(
+      <SocialHubClient
+        siteID={1}
+        initialChannels={[
+          { platform: "google_business_profile", display_name: "Google Business Profile", publish_mode: "manual_copy", is_enabled: true },
+          { platform: "linkedin", display_name: "LinkedIn", publish_mode: "official_api", has_api_token: true, is_enabled: true },
+        ]}
+        initialPosts={[]}
+        userRole="admin"
+      />
+    );
+    expect(screen.getByText("Multi-Platform Publishing Hub")).toBeInTheDocument();
+    expect(screen.getByText("No multi-platform posts created yet")).toBeInTheDocument();
   });
 });

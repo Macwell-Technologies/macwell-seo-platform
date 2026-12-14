@@ -223,6 +223,17 @@ type Store interface {
 	ListBacklinkRecords(ctx context.Context, siteID uint64, limit int) ([]BacklinkRecord, error)
 	CreateSEOReport(ctx context.Context, in SEOReportInput) (SEOReportRecord, error)
 	ListSEOReports(ctx context.Context, siteID uint64, limit int) ([]SEOReportRecord, error)
+
+	// Social & Multi-Platform Publishing Hub
+	EnsureDefaultSocialChannels(ctx context.Context, siteID uint64) error
+	ListSocialChannels(ctx context.Context, siteID uint64) ([]SocialChannelRecord, error)
+	GetSocialChannel(ctx context.Context, siteID uint64, platform string) (SocialChannelRecord, error)
+	UpsertSocialChannel(ctx context.Context, in SocialChannelInput) (SocialChannelRecord, error)
+	UpdateSocialChannelPublishState(ctx context.Context, siteID uint64, platform, status, errMsg string, publishedAt *time.Time) error
+	CreateSocialPost(ctx context.Context, in SocialPostInput) (SocialPostRecord, error)
+	GetSocialPost(ctx context.Context, id uint64) (SocialPostRecord, error)
+	ListSocialPosts(ctx context.Context, siteID uint64, limit int) ([]SocialPostRecord, error)
+	UpdateSocialPost(ctx context.Context, id uint64, status, peerStatus, peerNotes, variantsJSON, resultsJSON string, publishedAt *time.Time) (SocialPostRecord, error)
 }
 
 // MySQLStore implements Store against MySQL 8.0 / MariaDB.

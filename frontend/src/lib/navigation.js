@@ -93,6 +93,14 @@ export const DASHBOARD_NAV_GROUPS = [
         summary: "Scheduled articles and service page updates across Macwell Technologies services.",
       },
       {
+        slug: "social",
+        href: "/social",
+        label: "Publishing Hub",
+        statusLabel: "Live",
+        active: true,
+        summary: "Draft, adapt with AI, and publish updates across Google Business, Instagram, Facebook, LinkedIn, X, GitHub & Clutch from one place.",
+      },
+      {
         slug: "internal-linking",
         href: "/internal-linking",
         label: "Internal Linking",
