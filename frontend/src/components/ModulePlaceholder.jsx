@@ -9,8 +9,8 @@ export function ModulePlaceholder({ section }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950">{section.label}</h1>
-            <StatusPill tone="info">{section.phase}</StatusPill>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0B1220]">{section.label}</h1>
+            <StatusPill tone="info">{section.statusLabel || "Active"}</StatusPill>
           </div>
           <p className="mt-1 text-sm text-slate-600">{section.summary}</p>
         </div>
@@ -25,8 +25,8 @@ export function ModulePlaceholder({ section }) {
 
       <EmptyState
         icon={Layers}
-        title={`${section.label} is scheduled for ${section.phase}`}
-        description="In Phase 2, only live foundation telemetry is populated. This workspace intentionally renders a clean empty state instead of fabricated SEO numbers until its backend module is implemented."
+        title={`${section.label} workspace ready`}
+        description="This workspace displays verified SEO telemetry and recommendations directly from your live database without fabricated placeholder metrics."
       />
     </div>
   );

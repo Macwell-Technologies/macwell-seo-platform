@@ -1,6 +1,6 @@
 export const DASHBOARD_NAV_GROUPS = [
   {
-    group: "Overview & Health",
+    group: "Website & Health",
     items: [
       {
         slug: "",
@@ -25,6 +25,14 @@ export const DASHBOARD_NAV_GROUPS = [
         statusLabel: "Live",
         active: true,
         summary: "Broken links, missing titles/descriptions, headings, image alt text, and schema checks.",
+      },
+      {
+        slug: "opportunities",
+        href: "/opportunities",
+        label: "SEO Action Plan",
+        statusLabel: "Live",
+        active: true,
+        summary: "Prioritized opportunities combining crawl issues, search demand, speed, and competitors.",
       },
     ],
   },
@@ -66,39 +74,39 @@ export const DASHBOARD_NAV_GROUPS = [
     ],
   },
   {
-    group: "SEO Growth & Speed",
+    group: "Content & Growth",
     items: [
       {
         slug: "content-optimizer",
         href: "/content-optimizer",
         label: "Content Optimizer",
-        statusLabel: "Planned",
-        active: false,
-        summary: "Rule-based & AI-assisted page copy recommendations with preview and rollback.",
+        statusLabel: "Live",
+        active: true,
+        summary: "Content briefs, service page audits, FAQ outlines, and safe optimization queues.",
       },
       {
         slug: "content-calendar",
         href: "/content-calendar",
         label: "Content Calendar",
-        statusLabel: "Planned",
-        active: false,
-        summary: "Article and landing-page plan across Macwell Technologies' core services.",
+        statusLabel: "Live",
+        active: true,
+        summary: "Scheduled articles and service page updates across Macwell Technologies services.",
       },
       {
         slug: "internal-linking",
         href: "/internal-linking",
         label: "Internal Linking",
-        statusLabel: "Planned",
-        active: false,
-        summary: "Broken internal links, orphan pages, and contextual internal link suggestions.",
+        statusLabel: "Live",
+        active: true,
+        summary: "Broken internal links, orphan pages, and contextual internal link recommendations.",
       },
       {
         slug: "backlinks",
         href: "/backlinks",
         label: "Backlink Opportunities",
-        statusLabel: "Planned",
-        active: false,
-        summary: "Relevant directories, industry publications, and partner outreach tracking.",
+        statusLabel: "Live",
+        active: true,
+        summary: "Trusted software directories, technical publications, and partner outreach.",
       },
       {
         slug: "competitors",
@@ -172,15 +180,15 @@ export const DASHBOARD_NAV_GROUPS = [
     ],
   },
   {
-    group: "Connections & System",
+    group: "Reports & System",
     items: [
       {
         slug: "reports",
         href: "/reports",
-        label: "Monthly Reports",
-        statusLabel: "Planned",
-        active: false,
-        summary: "Automated weekly and monthly SEO performance and health reports.",
+        label: "Monthly & Weekly Reports",
+        statusLabel: "Live",
+        active: true,
+        summary: "Verified SEO health, search performance, and change execution snapshots.",
       },
       {
         slug: "integrations",

@@ -19,6 +19,7 @@ import {
   Globe,
   History,
   Link2,
+  ListChecks,
   ListTodo,
   LogOut,
   Menu,
@@ -39,6 +40,7 @@ const ICON_MAP = {
   "": CheckCircle2,
   health: Activity,
   "technical-audit": Wrench,
+  opportunities: ListChecks,
   keywords: Search,
   rankings: TrendingUp,
   "search-console": Globe,
@@ -63,13 +65,13 @@ const ICON_MAP = {
 
 function SidebarLinks({ pathname, onNavigate }) {
   return (
-    <nav aria-label="Dashboard navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+    <nav aria-label="Dashboard navigation" className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {DASHBOARD_NAV_GROUPS.map((group) => (
         <div key={group.group}>
           <p className="px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
             {group.group}
           </p>
-          <ul className="mt-2 space-y-1">
+          <ul className="mt-1.5 space-y-0.5">
             {group.items.map((item) => {
               const Icon = ICON_MAP[item.slug] || Activity;
               const isCurrent = pathname === item.href;
@@ -78,25 +80,19 @@ function SidebarLinks({ pathname, onNavigate }) {
                   <Link
                     href={item.href}
                     onClick={onNavigate}
-                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`group flex items-center justify-between rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
                       isCurrent
                         ? "bg-[#2F5BFF] text-white shadow-xs"
-                        : "text-slate-200 hover:bg-white/10 hover:text-white"
+                        : "text-slate-300 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${isCurrent ? "text-white" : "text-slate-400 group-hover:text-white"}`}
+                        aria-hidden="true"
+                      />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {!item.active ? (
-                      <span
-                        className={`ml-2 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                          isCurrent ? "bg-blue-500 text-white" : "bg-white/10 text-slate-300"
-                        }`}
-                      >
-                        {item.statusLabel || "Soon"}
-                      </span>
-                    ) : null}
                   </Link>
                 </li>
               );
@@ -129,26 +125,23 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
   return (
     <div className="flex min-h-screen bg-[#f7f8fc] text-[#0b1220]">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-900 bg-[#0B1220] text-white lg:flex">
-        <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-          <Link href="/" className="flex items-center gap-2.5 focus:outline-none">
+      <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col border-r border-slate-900 bg-[#0B1220] text-white lg:flex">
+        <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
+          <Link href="/" className="flex items-center focus:outline-none">
             <Image
               src="/brand/macwell-logo-color-on-dark.svg"
               alt="Macwell Technologies"
-              width={140}
-              height={50}
+              width={168}
+              height={59}
               priority
-              className="h-7 w-auto"
+              className="h-8 w-auto"
             />
           </Link>
-          <span className="rounded-md bg-[#2F5BFF]/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#93ADFF] uppercase">
-            SEO AI
-          </span>
         </div>
         <SidebarLinks pathname={pathname} />
-        <div className="border-t border-white/10 p-4 text-xs text-slate-400">
-          <p className="font-semibold text-white">Autonomous SEO Engine</p>
-          <p className="mt-0.5 text-slate-400">24/7 Server Worker · {targetDomain}</p>
+        <div className="shrink-0 border-t border-white/10 px-4 py-3 text-xs text-slate-400">
+          <p className="font-semibold text-white">SEO Control Center</p>
+          <p className="mt-0.5 truncate text-slate-400">{targetDomain}</p>
         </div>
       </aside>
 
@@ -156,17 +149,17 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
           <div
-            className="fixed inset-0 bg-slate-950/60"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#0B1220] text-white shadow-xl">
-            <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
               <Image
                 src="/brand/macwell-logo-color-on-dark.svg"
                 alt="Macwell Technologies"
-                width={130}
-                height={46}
-                className="h-6 w-auto"
+                width={156}
+                height={55}
+                className="h-7 w-auto"
               />
               <button
                 type="button"
@@ -198,9 +191,9 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
               href={`https://${targetDomain}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:border-blue-300 hover:text-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 hover:border-[#2F5BFF]/50 hover:text-[#2F5BFF]"
             >
-              <Globe className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              <Globe className="h-3.5 w-3.5 text-[#2F5BFF]" aria-hidden="true" />
               <span>{targetDomain}</span>
               <ExternalLink className="h-3 w-3 text-slate-400" aria-hidden="true" />
             </a>

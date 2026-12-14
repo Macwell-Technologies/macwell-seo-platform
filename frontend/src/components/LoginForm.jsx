@@ -54,10 +54,10 @@ export function LoginForm() {
           <Image
             src="/brand/macwell-logo-color-on-light.svg"
             alt="Macwell Technologies"
-            width={160}
-            height={56}
+            width={185}
+            height={65}
             priority
-            className="h-8 w-auto"
+            className="h-9 w-auto"
           />
           <div>
             <h1 className="text-xl font-bold text-[#0B1220]">Macwell SEO Platform</h1>
@@ -113,7 +113,7 @@ export function LoginForm() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-600/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#2F5BFF] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#2448D8] focus:ring-2 focus:ring-[#2F5BFF]/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Lock className="h-4 w-4" aria-hidden="true" />
             <span>{submitting ? "Signing in..." : "Sign in"}</span>

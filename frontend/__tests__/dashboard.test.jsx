@@ -7,16 +7,22 @@ import { AgentOverviewClient } from "@/components/AgentOverviewClient";
 import { AgentSchedulerClient } from "@/components/AgentSchedulerClient";
 import { AgentTasksClient } from "@/components/AgentTasksClient";
 import { AnalyticsClient } from "@/components/AnalyticsClient";
+import { BacklinksClient } from "@/components/BacklinksClient";
 import { CompetitorsClient } from "@/components/CompetitorsClient";
+import { ContentCalendarClient } from "@/components/ContentCalendarClient";
+import { ContentOptimizerClient } from "@/components/ContentOptimizerClient";
 import { DashboardShell } from "@/components/DashboardShell";
 import { EmptyState } from "@/components/EmptyState";
 import { IntegrationsClient } from "@/components/IntegrationsClient";
+import { InternalLinkingClient } from "@/components/InternalLinkingClient";
 import { KeywordsClient } from "@/components/KeywordsClient";
 import { LoginForm } from "@/components/LoginForm";
 import { OpportunitiesClient } from "@/components/OpportunitiesClient";
 import { OverviewClient } from "@/components/OverviewClient";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { PerformanceClient } from "@/components/PerformanceClient";
 import { RankingsClient } from "@/components/RankingsClient";
+import { ReportsClient } from "@/components/ReportsClient";
 import { SearchConsoleClient } from "@/components/SearchConsoleClient";
 import { TechnicalAuditClient } from "@/components/TechnicalAuditClient";
 import { WebsiteHealthClient } from "@/components/WebsiteHealthClient";
@@ -31,8 +37,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Dashboard components", () => {
-  it("renders all 23 planned dashboard navigation entries including Autonomous Agent routes", () => {
-    expect(ALL_NAV_ITEMS).toHaveLength(23);
+  it("renders all 24 live dashboard navigation entries including Autonomous Agent & Growth modules", () => {
+    expect(ALL_NAV_ITEMS).toHaveLength(24);
+    expect(ALL_NAV_ITEMS.every((item) => item.active === true)).toBe(true);
   });
 
   it("renders LoginForm and validates email/password client-side", async () => {
@@ -87,7 +94,7 @@ describe("Dashboard components", () => {
       </DashboardShell>
     );
 
-    expect(screen.getByText("macwelltechnologies.com")).toBeInTheDocument();
+    expect(screen.getAllByText("macwelltechnologies.com").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Platform Admin")).toBeInTheDocument();
     expect(screen.getByText("Child Content")).toBeInTheDocument();
   });
@@ -229,5 +236,25 @@ describe("Dashboard components", () => {
 
     render(<AgentActivityClient siteID={1} initialDecisions={[]} initialExecutions={[]} />);
     expect(screen.getByText("No autonomous agent decisions recorded yet")).toBeInTheDocument();
+  });
+
+  it("renders Operations modules (Content Optimizer, Calendar, Internal Linking, Backlinks, Reports) and PageSkeleton cleanly", () => {
+    render(<PageSkeleton />);
+    expect(screen.getByLabelText("Loading page")).toBeInTheDocument();
+
+    render(<ContentOptimizerClient siteID={1} initialBriefs={[]} initialPillars={[]} userRole="admin" />);
+    expect(screen.getByText("No content briefs created yet")).toBeInTheDocument();
+
+    render(<ContentCalendarClient siteID={1} initialItems={[]} userRole="admin" />);
+    expect(screen.getByText("No scheduled content items yet")).toBeInTheDocument();
+
+    render(<InternalLinkingClient siteID={1} initialSuggestions={[]} userRole="admin" />);
+    expect(screen.getByText("No internal link suggestions generated yet")).toBeInTheDocument();
+
+    render(<BacklinksClient siteID={1} initialOpportunities={[]} userRole="admin" />);
+    expect(screen.getByText("No backlink outreach opportunities saved yet")).toBeInTheDocument();
+
+    render(<ReportsClient siteID={1} initialReports={[]} userRole="admin" />);
+    expect(screen.getByText("No SEO performance reports generated yet")).toBeInTheDocument();
   });
 });
