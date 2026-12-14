@@ -93,16 +93,10 @@ jobs:
           git checkout main
           git pull --ff-only origin main
 
-          # Capture pre-migration DB backup cleanly without printing secrets
-          set -a
-          # shellcheck disable=SC1091
-          source .env
-          set +a
-          export MYSQL_PWD="${DB_PASSWORD:-}"
+          # Capture pre-migration DB backup cleanly without sourcing .env or printing secrets
           if command -v mysqldump >/dev/null 2>&1; then
-            BACKUP_DIR="${APP_DIR}/backups" ./deploy/scripts/backup-db.sh || true
+            BACKUP_DIR="${APP_DIR}/backups" ENV_FILE="${APP_DIR}/.env" ./deploy/scripts/backup-db.sh || true
           fi
-          unset MYSQL_PWD DB_PASSWORD SESSION_SECRET TOKEN_ENCRYPTION_KEY GITHUB_TOKEN WEBSITE_REPO_TOKEN LITELLM_API_KEY GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_PSI_API_KEY
 
           docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml config -q
           docker compose --env-file .env -p macwell-seo -f deploy/docker-compose.yml build backend frontend

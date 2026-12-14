@@ -202,19 +202,18 @@ docker logs --tail 100 macwell-seo-backend
 docker logs --tail 100 macwell-seo-frontend
 ```
 
-Manual encrypted-at-rest DB backup (uses `~/.my.cnf` or `MYSQL_PWD` safely):
+Manual compressed & checksummed DB backup (reads `.env` safely over `127.0.0.1` without executing `.env`):
 
 ```bash
 cd /opt/macwell-seo-platform
-set -a && source .env && set +a
-MYSQL_PWD="$DB_PASSWORD" BACKUP_DIR=/opt/macwell-seo-platform/backups ./deploy/scripts/backup-db.sh
-unset MYSQL_PWD DB_PASSWORD SESSION_SECRET TOKEN_ENCRYPTION_KEY GITHUB_TOKEN WEBSITE_REPO_TOKEN LITELLM_API_KEY GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_PSI_API_KEY
+BACKUP_DIR=/opt/macwell-seo-platform/backups ./deploy/scripts/backup-db.sh
 ```
 
-Recommended cron entry for daily `macwell_seo` DB backup (02:30 IST):
+Install daily `macwell_seo` DB backup cron (02:30 server time) safely into user crontab:
 
-```cron
-30 2 * * * cd /opt/macwell-seo-platform && set -a && . ./.env && set +a && MYSQL_PWD="$DB_PASSWORD" BACKUP_DIR=/opt/macwell-seo-platform/backups ./deploy/scripts/backup-db.sh >/opt/macwell-seo-platform/logs/backup.log 2>&1
+```bash
+(crontab -l 2>/dev/null | grep -v 'deploy/scripts/backup-db.sh'; echo '30 2 * * * cd /opt/macwell-seo-platform && BACKUP_DIR=/opt/macwell-seo-platform/backups ./deploy/scripts/backup-db.sh >>/opt/macwell-seo-platform/logs/backup.log 2>&1') | crontab -
+crontab -l | grep backup-db.sh
 ```
 
 ---
@@ -242,6 +241,5 @@ If a database schema restore is required (never touch any existing database):
 
 ```bash
 cd /opt/macwell-seo-platform
-set -a && source .env && set +a
-MYSQL_PWD="$DB_PASSWORD" ./deploy/scripts/restore-db.sh /opt/macwell-seo-platform/backups/<backup-file>.sql.gz
+./deploy/scripts/restore-db.sh /opt/macwell-seo-platform/backups/<backup-file>.sql.gz
 ```
