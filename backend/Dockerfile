@@ -11,9 +11,10 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 
-FROM alpine:3.21 AS runtime
+FROM alpine:3.25 AS runtime
 
-RUN apk add --no-cache ca-certificates tzdata wget && \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ca-certificates tzdata wget && \
     addgroup -S -g 10001 appgroup && \
     adduser -S -D -u 10001 -G appgroup appuser
 
