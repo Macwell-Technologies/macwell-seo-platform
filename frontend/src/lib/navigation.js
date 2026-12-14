@@ -44,7 +44,7 @@ export const DASHBOARD_NAV_GROUPS = [
         href: "/rankings",
         label: "Ranking & Search Performance",
         phase: "Phase 3",
-        active: false,
+        active: true,
         summary: "Query position trends, impressions, clicks, and CTR changes.",
       },
       {
@@ -52,7 +52,7 @@ export const DASHBOARD_NAV_GROUPS = [
         href: "/search-console",
         label: "Search Console",
         phase: "Phase 3",
-        active: false,
+        active: true,
         summary: "GSC properties, sitemaps, URL Inspection verdicts, and country/device splits.",
       },
       {
@@ -60,7 +60,7 @@ export const DASHBOARD_NAV_GROUPS = [
         href: "/analytics",
         label: "Analytics",
         phase: "Phase 3",
-        active: false,
+        active: true,
         summary: "Optional GA4 organic landing pages, sessions, and key conversion events.",
       },
     ],
@@ -134,7 +134,7 @@ export const DASHBOARD_NAV_GROUPS = [
         href: "/integrations",
         label: "Integrations",
         phase: "Phase 3",
-        active: false,
+        active: true,
         summary: "Google Search Console, GA4, Business Profile, PageSpeed API, and LiteLLM status.",
       },
       {

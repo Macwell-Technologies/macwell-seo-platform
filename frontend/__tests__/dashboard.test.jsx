@@ -1,9 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { AnalyticsClient } from "@/components/AnalyticsClient";
 import { DashboardShell } from "@/components/DashboardShell";
 import { EmptyState } from "@/components/EmptyState";
+import { IntegrationsClient } from "@/components/IntegrationsClient";
 import { LoginForm } from "@/components/LoginForm";
 import { OverviewClient } from "@/components/OverviewClient";
+import { RankingsClient } from "@/components/RankingsClient";
+import { SearchConsoleClient } from "@/components/SearchConsoleClient";
 import { ALL_NAV_ITEMS } from "@/lib/navigation";
 
 const mockPush = vi.fn();
@@ -79,5 +83,33 @@ describe("Dashboard components", () => {
     render(<EmptyState title="Empty Title" description="Empty description text" />);
     expect(screen.getByText("Empty Title")).toBeInTheDocument();
     expect(screen.getByText("Empty description text")).toBeInTheDocument();
+  });
+
+  it("renders IntegrationsClient setup requirement when OAuth env is missing", () => {
+    render(
+      <IntegrationsClient
+        userRole="admin"
+        initialData={{
+          google_oauth_configured: false,
+          active_site_id: 1,
+          connections: {},
+          sync_cursors: {},
+          quota_usage: {},
+        }}
+      />
+    );
+    expect(screen.getByText("One-Time Google OAuth Setup Required")).toBeInTheDocument();
+    expect(screen.getByText("Google Search Console")).toBeInTheDocument();
+  });
+
+  it("renders SearchConsoleClient, RankingsClient, and AnalyticsClient empty states truthfully", () => {
+    render(<SearchConsoleClient connected={false} />);
+    expect(screen.getByText("Google Search Console is not connected")).toBeInTheDocument();
+
+    render(<RankingsClient report={null} />);
+    expect(screen.getByText("No ranking query data synced yet")).toBeInTheDocument();
+
+    render(<AnalyticsClient connected={false} pages={[]} />);
+    expect(screen.getByText("Optional GA4 integration is not connected")).toBeInTheDocument();
   });
 });

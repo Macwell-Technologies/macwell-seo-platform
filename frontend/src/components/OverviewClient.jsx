@@ -17,6 +17,12 @@ const INTEGRATION_LABELS = [
   { key: "litellm", label: "LiteLLM Optimizer (Optional)", phase: "Phase 5" },
 ];
 
+function integrationBadgeTone(status) {
+  if (status === "connected" || status === "configured" || status === "approved") return "success";
+  if (status === "pending_approval" || status === "expired") return "warning";
+  return "neutral";
+}
+
 export function OverviewClient({ initialData, initialError = "" }) {
   const [data, setData] = useState(initialData);
   const [error, setError] = useState(initialError);
@@ -160,15 +166,18 @@ export function OverviewClient({ initialData, initialError = "" }) {
             Official API connection state reported by the backend API.
           </p>
           <ul className="mt-4 divide-y divide-slate-100">
-            {INTEGRATION_LABELS.map((item) => (
-              <li key={item.key} className="flex items-center justify-between py-2.5 text-sm">
-                <div>
-                  <p className="font-medium text-slate-800">{item.label}</p>
-                  <p className="text-xs text-slate-500">Scheduled: {item.phase}</p>
-                </div>
-                <StatusPill tone="neutral">{integrations[item.key] || "not_connected"}</StatusPill>
-              </li>
-            ))}
+            {INTEGRATION_LABELS.map((item) => {
+              const status = integrations[item.key] || "not_connected";
+              return (
+                <li key={item.key} className="flex items-center justify-between py-2.5 text-sm">
+                  <div>
+                    <p className="font-medium text-slate-800">{item.label}</p>
+                    <p className="text-xs text-slate-500">Module: {item.phase}</p>
+                  </div>
+                  <StatusPill tone={integrationBadgeTone(status)}>{status}</StatusPill>
+                </li>
+              );
+            })}
           </ul>
         </section>
 
