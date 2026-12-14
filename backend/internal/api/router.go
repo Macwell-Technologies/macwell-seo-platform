@@ -242,6 +242,27 @@ func NewRouterWithSupervisor(
 			protected.Get("/agent/github/status", s.handleAgentGitHubStatus)
 			protected.Get("/agent/website-repo/status", s.handleAgentWebsiteRepoStatus)
 			protected.Get("/agent/llm/status", s.handleAgentLLMStatus)
+
+			// Content Optimizer, Content Calendar, Internal Linking, Backlinks, Reports
+			protected.Get("/content/briefs", s.handleListContentBriefs)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/content/briefs/generate", s.handleGenerateContentBrief)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/content/briefs/{id}", s.handleUpdateContentBrief)
+
+			protected.Get("/content/calendar", s.handleListContentCalendar)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/content/calendar", s.handleCreateContentCalendarItem)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/content/calendar/{id}", s.handleUpdateContentCalendarItem)
+
+			protected.Get("/internal-links", s.handleListInternalLinks)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/internal-links/analyze", s.handleAnalyzeInternalLinks)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/internal-links/{id}", s.handleUpdateInternalLink)
+
+			protected.Get("/backlinks", s.handleListBacklinks)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/backlinks/discover", s.handleDiscoverBacklinks)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/backlinks", s.handleCreateBacklink)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Patch("/backlinks/{id}", s.handleUpdateBacklink)
+
+			protected.Get("/reports", s.handleListSEOReports)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/reports/generate", s.handleGenerateSEOReport)
 		})
 	})
 

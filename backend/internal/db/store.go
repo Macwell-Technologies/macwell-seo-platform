@@ -206,6 +206,23 @@ type Store interface {
 	GetDailyLLMUsageSummary(ctx context.Context, usageDate time.Time) (LLMUsageSummary, error)
 	UpsertWorkerHeartbeat(ctx context.Context, rec WorkerHeartbeatRecord) error
 	GetLatestWorkerHeartbeat(ctx context.Context) (WorkerHeartbeatRecord, error)
+
+	// Operations modules: Content Briefs, Calendar, Internal Linking, Backlinks, SEO Reports
+	CreateContentBrief(ctx context.Context, in ContentBriefInput) (ContentBriefRecord, error)
+	ListContentBriefs(ctx context.Context, siteID uint64, limit int) ([]ContentBriefRecord, error)
+	UpdateContentBriefStatus(ctx context.Context, id uint64, status string) (ContentBriefRecord, error)
+	CreateContentCalendarItem(ctx context.Context, in ContentCalendarItemInput) (ContentCalendarItemRecord, error)
+	ListContentCalendarItems(ctx context.Context, siteID uint64, limit int) ([]ContentCalendarItemRecord, error)
+	UpdateContentCalendarItem(ctx context.Context, id uint64, status string, scheduledDate *time.Time) (ContentCalendarItemRecord, error)
+	SaveInternalLinkSuggestions(ctx context.Context, siteID uint64, items []InternalLinkSuggestionInput) (int, error)
+	ListInternalLinkSuggestions(ctx context.Context, siteID uint64, limit int) ([]InternalLinkSuggestionRecord, error)
+	UpdateInternalLinkSuggestionStatus(ctx context.Context, id uint64, status string) (InternalLinkSuggestionRecord, error)
+	UpsertBacklinkOpportunity(ctx context.Context, in BacklinkOpportunityInput) (BacklinkOpportunityRecord, error)
+	ListBacklinkOpportunities(ctx context.Context, siteID uint64, limit int) ([]BacklinkOpportunityRecord, error)
+	UpdateBacklinkOpportunity(ctx context.Context, id uint64, status, draftSubject, draftBody, notes string) (BacklinkOpportunityRecord, error)
+	ListBacklinkRecords(ctx context.Context, siteID uint64, limit int) ([]BacklinkRecord, error)
+	CreateSEOReport(ctx context.Context, in SEOReportInput) (SEOReportRecord, error)
+	ListSEOReports(ctx context.Context, siteID uint64, limit int) ([]SEOReportRecord, error)
 }
 
 // MySQLStore implements Store against MySQL 8.0 / MariaDB.

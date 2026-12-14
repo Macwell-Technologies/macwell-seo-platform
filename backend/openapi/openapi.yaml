@@ -755,6 +755,139 @@ paths:
       responses:
         "200":
           description: Non-sensitive LiteLLM configuration and usage
+  /api/v1/content/briefs:
+    get:
+      summary: List SEO content briefs, service pillars, and crawled page metadata
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Content briefs and page context
+  /api/v1/content/briefs/generate:
+    post:
+      summary: Generate an evidence-backed content brief with outline and FAQ questions
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Created content brief
+  /api/v1/content/briefs/{id}:
+    patch:
+      summary: Update content brief workflow status
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated content brief
+  /api/v1/content/calendar:
+    get:
+      summary: List scheduled SEO content calendar items
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Content calendar items
+    post:
+      summary: Add an entry to the content calendar
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Created content calendar item
+  /api/v1/content/calendar/{id}:
+    patch:
+      summary: Update scheduled date or status of a calendar item
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated content calendar item
+  /api/v1/internal-links:
+    get:
+      summary: List internal link suggestions, broken internal links, and orphan pages
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Internal linking diagnostics and suggestions
+  /api/v1/internal-links/analyze:
+    post:
+      summary: Scan crawled pages to suggest contextual internal links
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Internal link analysis summary
+  /api/v1/internal-links/{id}:
+    patch:
+      summary: Accept, apply, or dismiss an internal link suggestion
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated internal link suggestion
+  /api/v1/backlinks:
+    get:
+      summary: List backlink outreach opportunities and verified backlink records
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Backlink opportunities and records
+    post:
+      summary: Add a backlink opportunity cleanly
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Created backlink opportunity
+  /api/v1/backlinks/discover:
+    post:
+      summary: Seed ethical directory, publication, and community visibility channels
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Backlink opportunities list
+  /api/v1/backlinks/{id}:
+    patch:
+      summary: Update backlink outreach status or email draft
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Updated backlink opportunity
+  /api/v1/reports:
+    get:
+      summary: List generated weekly and monthly SEO performance reports
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Saved SEO reports
+  /api/v1/reports/generate:
+    post:
+      summary: Generate an evidence-only weekly or monthly SEO snapshot report
+      tags: [Operations]
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Generated SEO report
 components:
   securitySchemes:
     sessionCookie:
