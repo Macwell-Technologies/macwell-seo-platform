@@ -2,7 +2,7 @@
 
 Open-source SEO automation, technical audit, Search Console intelligence, and safe website optimization platform built by [Macwell Technologies](https://macwelltechnologies.com) for `https://macwelltechnologies.com`.
 
-> **Current Phase:** Phase 5 — Autonomous SEO Agent & Persistent Execution Engine (`Asia/Kolkata` persistent scheduler, MySQL-backed queue/leases, centralized policy & replay-protected approval gates, GitHub PR automation, optional LiteLLM adapter, and continuous monitoring).
+> **Current Phase:** Phase 6 — Production Readiness, Separate Website Repository Adapter, GitHub-to-VPS CD Pipeline & Deployment Runbook (Backend + Frontend + Persistent Autonomous Agent).
 
 ## Overview
 
@@ -41,9 +41,11 @@ Core principles:
   - Repository-scoped GitHub REST integration (`internal/github`) creating isolated branches and PRs with secret/path scanning, CI check tracking, deployment verification, and reversible rollback support.
   - Optional budget-capped LiteLLM OpenAI-compatible client (`agent/llm`) with primary->fallback model retry and untrusted-data prompt-injection filtering.
   - JavaScript Next.js dashboard views for `/agent`, `/agent/tasks`, `/agent/approvals`, `/agent/scheduler`, `/agent/changes`, `/agent/activity`, and expanded `/integrations` cards.
-- **Upcoming Phases:**
-  - **Phase 6:** Content Optimizer / Calendar / Internal Linking / Backlink workflow views and scheduled monthly reporting exports.
-  - **Phase 7:** Full E2E testing, security hardening, VPS deployment (`seo.macwelltechnologies.com`), monitoring, and rollback validation.
+- **Phase 6 (Implemented):**
+  - Separate website repository adapter (`backend/internal/website`) tailored to Next.js TypeScript + pnpm (`savangajera7/macwell`) with isolated credentials (`WEBSITE_REPO_TOKEN`), PR-only defaults (`WEBSITE_PR_ONLY=true`), SEO file discovery, and `/api/v1/agent/website-repo/status`.
+  - GitHub-to-VPS CD pipeline (`.github/workflows/deploy.yml`), idempotent VPS bootstrap (`deploy/scripts/setup-vps.sh`), health verification (`deploy/scripts/verify-deployment.sh`), hardened Docker/Nginx config, and [docs/production-runbook.md](docs/production-runbook.md).
+- **Upcoming Operations:**
+  - Server-side provisioning, DNS & TLS setup (`seo.macwelltechnologies.com`), OAuth/GitHub/LiteLLM secret configuration, and live smoke validation using the production runbook.
 
 ## Architecture
 
@@ -144,9 +146,9 @@ See [docs/database.md](docs/database.md) and [docs/deployment.md](docs/deploymen
 - [x] Phase 2: Go + Next.js Foundation, MySQL Migrations, Docker & CI
 - [x] Phase 3: Google Search Console, GA4, PSI & GBP Integrations
 - [x] Phase 4: Technical SEO Crawler, Auditor & Keyword Intelligence
-- [ ] Phase 5: Persistent Autonomous SEO Agent, LiteLLM Optimizer, Content Planner, Internal Linking & Backlink Manager
-- [ ] Phase 6: Full 17-Page Dashboard & Automated Schedules
-- [ ] Phase 7: Production Readiness, VPS Deployment (`seo.macwelltechnologies.com`) & Rollback Validation
+- [x] Phase 5: Persistent Autonomous SEO Agent, Scheduler & Approval Engine
+- [x] Phase 6: Separate Website Adapter, Production Hardening, CD Pipeline & VPS Runbook
+- [ ] Live VPS Cutover (`seo.macwelltechnologies.com`) via `docs/production-runbook.md` & Google/GitHub Secret Activation
 
 ## Contribution Guidelines
 

@@ -1,6 +1,6 @@
 # Deployment Blueprint (`seo.macwelltechnologies.com`)
 
-> **Important:** Production deployment is deferred until Phase 7 and explicit verification of VPS ports, Docker bridge networks, firewall rules, and MySQL host grants.
+> **Production Safety:** Never disturb existing VPS applications (`macwelltechnologies.com`, `PulseCRM`, `WAHA`, `School ERP`, existing Java services) or existing host MySQL 8.0.46 databases. See [docs/production-runbook.md](production-runbook.md) for the complete copy-pasteable Ubuntu 24.04.4 setup, DNS, Certbot, GitHub Actions CD, verification, and rollback commands.
 
 ## Target Production Topology
 

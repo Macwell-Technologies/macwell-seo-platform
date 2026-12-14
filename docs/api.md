@@ -46,6 +46,6 @@ Macwell SEO Platform exposes a versioned JSON REST API under `/api/v1` documente
 - **Scheduler (`Asia/Kolkata`):** `GET /api/v1/agent/schedules`, `GET /api/v1/agent/schedules/executions`, `PATCH /api/v1/agent/schedules/{id}` (`admin` only), `POST /api/v1/agent/schedules/{id}/run` (`admin` only)
 - **Task Queue & Planner:** `GET /api/v1/agent/tasks`, `POST /api/v1/agent/tasks`, `GET /api/v1/agent/tasks/{id}`, `POST /api/v1/agent/tasks/{id}/cancel`, `GET /api/v1/agent/plans`, `POST /api/v1/agent/plans/generate`
 - **Decisions & Approvals:** `GET /api/v1/agent/decisions`, `GET /api/v1/agent/approvals`, `POST /api/v1/agent/approvals/{id}/decide` (`admin` only, single-use replay-protected)
-- **Changes & Integrations Status:** `GET /api/v1/agent/changes`, `POST /api/v1/agent/changes/verify`, `GET /api/v1/agent/github/status`, `GET /api/v1/agent/llm/status`
+- **Changes & Integrations Status:** `GET /api/v1/agent/changes`, `POST /api/v1/agent/changes/verify`, `GET /api/v1/agent/github/status`, `GET /api/v1/agent/website-repo/status`, `GET /api/v1/agent/llm/status`
 
-Mutations (`POST`, `PATCH`) enforce `admin`/`editor` RBAC (`admin` strictly required for agent config, schedule overrides/manual triggers, and approvals), same-origin checks, `DisallowUnknownFields`, and rate limiting. `GOOGLE_PSI_API_KEY`, `GITHUB_TOKEN`, and `LITELLM_API_KEY` are never returned to browser clients.
+Mutations (`POST`, `PATCH`) enforce `admin`/`editor` RBAC (`admin` strictly required for agent config, schedule overrides/manual triggers, and approvals), same-origin checks, `DisallowUnknownFields`, and rate limiting. `GOOGLE_PSI_API_KEY`, `GITHUB_TOKEN`, `WEBSITE_REPO_TOKEN`, and `LITELLM_API_KEY` are never returned to browser clients.

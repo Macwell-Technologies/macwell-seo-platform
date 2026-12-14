@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Phase 6 (Production Readiness, Website Repository Adapter & CD Pipeline)
+- `backend/internal/website` & `backend/internal/github`: Separate authorized website repository adapter targeting Next.js TypeScript + pnpm repositories (`WEBSITE_REPO_OWNER`, `WEBSITE_REPO_NAME`, `WEBSITE_REPO_BRANCH`, `WEBSITE_REPO_TOKEN`, `WEBSITE_REPO_FRAMEWORK`, `WEBSITE_PR_ONLY=true`), isolated token scoping, `GetFileContent` SEO file inspection, and `GET /api/v1/agent/website-repo/status`.
+- Frontend `/agent` & `/integrations`: Surfaced Separate Website Repository setup/connection status cleanly without exposing credentials.
+- `.github/workflows/deploy.yml`, `deploy/scripts/setup-vps.sh`, `deploy/scripts/verify-deployment.sh`, and `docs/production-runbook.md`: Post-CI SSH deployment workflow (isolated `macwell-seo` Compose stack), preflight port/MySQL/UFW checks, Nginx + Certbot configuration updates, DB backup/migration ordering, and rollback procedures.
+- Hardened `backend/Dockerfile` (`CMD ["/app/server"]` so `/app/migrate` and `--bootstrap-admin` run cleanly) and `deploy/docker-compose.yml` env precedence.
+
 ### Added — Phase 5 (Autonomous SEO Agent & Persistent Execution Engine)
 - Migration `000005_autonomous_agent` adding `agent_configs`, `agent_scheduled_jobs`, `agent_job_executions`, `agent_plans`, `agent_tasks`, `agent_task_attempts`, `agent_approvals`, `agent_decisions`, `agent_github_changes`, `agent_llm_usage`, `agent_worker_heartbeats`, and `agent_change_impacts`.
 - `internal/agent`: Persistent worker supervisor integrated into server startup/shutdown independently of HTTP traffic, recovering expired leases across restarts and monitoring Go memory + Linux load pressure.

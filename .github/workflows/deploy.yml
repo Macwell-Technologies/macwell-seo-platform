@@ -1,0 +1,114 @@
+name: Deploy — Macwell SEO Platform to VPS
+
+on:
+  workflow_run:
+    workflows: ["CI — Backend, Frontend, Security & Docker"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_ref:
+        description: "Branch or commit SHA to deploy"
+        required: false
+        default: "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Ubuntu VPS (Isolated Compose Stack)
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+
+    steps:
+      - name: Check VPS deployment secrets
+        id: preflight
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "${VPS_HOST}" ] || [ -z "${VPS_USER}" ] || [ -z "${VPS_SSH_KEY}" ]; then
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::VPS deployment secrets (VPS_HOST, VPS_USER, VPS_SSH_KEY) are not configured yet; skipping remote deploy."
+            if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "::error::Add repository secrets VPS_HOST, VPS_USER, VPS_PORT (optional, default 22), VPS_SSH_KEY, and VPS_APP_DIR (optional, default /opt/macwell-seo-platform) before triggering manual deploy."
+              exit 1
+            fi
+            exit 0
+          fi
+          echo "configured=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy verified commit over SSH without disturbing existing VPS services
+        if: steps.preflight.outputs.configured == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          TARGET_REF: ${{ inputs.deploy_ref || github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          PORT="${VPS_PORT:-22}"
+          APP_DIR="${VPS_APP_DIR:-/opt/macwell-seo-platform}"
+
+          SSH_KEY_FILE="$(mktemp)"
+          trap 'rm -f "${SSH_KEY_FILE}"' EXIT
+          umask 077
+          printf '%s\n' "${VPS_SSH_KEY}" > "${SSH_KEY_FILE}"
+          chmod 600 "${SSH_KEY_FILE}"
+
+          ssh -i "${SSH_KEY_FILE}" \
+              -p "${PORT}" \
+              -o StrictHostKeyChecking=accept-new \
+              -o ConnectTimeout=15 \
+              "${VPS_USER}@${VPS_HOST}" \
+              APP_DIR="${APP_DIR}" TARGET_REF="${TARGET_REF}" bash -s <<'REMOTE'
+          set -euo pipefail
+
+          if [ ! -d "${APP_DIR}/.git" ]; then
+            echo "ERROR: ${APP_DIR} is not initialized yet. Run deploy/scripts/setup-vps.sh first."
+            exit 1
+          fi
+          if [ ! -f "${APP_DIR}/.env" ]; then
+            echo "ERROR: ${APP_DIR}/.env is missing. Refusing to deploy without production environment configuration."
+            exit 1
+          fi
+
+          cd "${APP_DIR}"
+          git config --global --add safe.directory "${APP_DIR}" >/dev/null 2>&1 || true
+
+          PREV_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo 'none')"
+          echo "${PREV_COMMIT}" > .last_deploy_commit
+
+          git fetch origin main --prune
+          git checkout main
+          git pull --ff-only origin main
+
+          # Capture pre-migration DB backup cleanly without printing secrets
+          set -a
+          # shellcheck disable=SC1091
+          source .env
+          set +a
+          export MYSQL_PWD="${DB_PASSWORD:-}"
+          if command -v mysqldump >/dev/null 2>&1; then
+            BACKUP_DIR="${APP_DIR}/backups" ./deploy/scripts/backup-db.sh || true
+          fi
+          unset MYSQL_PWD DB_PASSWORD SESSION_SECRET TOKEN_ENCRYPTION_KEY GITHUB_TOKEN WEBSITE_REPO_TOKEN LITELLM_API_KEY GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_PSI_API_KEY
+
+          docker compose -p macwell-seo -f deploy/docker-compose.yml config -q
+          docker compose -p macwell-seo -f deploy/docker-compose.yml build backend frontend
+          docker compose -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate up
+          docker compose -p macwell-seo -f deploy/docker-compose.yml up -d --remove-orphans
+
+          chmod +x deploy/scripts/verify-deployment.sh
+          ./deploy/scripts/verify-deployment.sh
+          REMOTE

@@ -22,11 +22,10 @@ services:
       DB_PORT: ${DB_PORT:-3306}
       DB_NAME: ${DB_NAME:-macwell_seo}
       DB_USER: ${DB_USER:-macwell_seo_app}
-      DB_PASSWORD: ${DB_PASSWORD:-}
-      SESSION_SECRET: ${SESSION_SECRET:-}
-      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      APP_BASE_URL: ${APP_BASE_URL:-https://seo.macwelltechnologies.com}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://seo.macwelltechnologies.com}
+      GOOGLE_OAUTH_REDIRECT_URL: ${GOOGLE_OAUTH_REDIRECT_URL:-https://seo.macwelltechnologies.com/api/v1/integrations/google/callback}
       AUTO_PUBLISH_ENABLED: ${AUTO_PUBLISH_ENABLED:-false}
       AGENT_ENABLED: ${AGENT_ENABLED:-true}
       AGENT_TIMEZONE: ${AGENT_TIMEZONE:-Asia/Kolkata}
@@ -34,15 +33,13 @@ services:
       AGENT_POLL_INTERVAL_SECONDS: ${AGENT_POLL_INTERVAL_SECONDS:-15}
       AGENT_MEMORY_LIMIT_MB: ${AGENT_MEMORY_LIMIT_MB:-750}
       AGENT_CPU_LOAD_LIMIT: ${AGENT_CPU_LOAD_LIMIT:-3.2}
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_OWNER: ${GITHUB_OWNER:-Macwell-Technologies}
       GITHUB_REPO: ${GITHUB_REPO:-macwell-seo-platform}
       GITHUB_BASE_BRANCH: ${GITHUB_BASE_BRANCH:-main}
       GITHUB_PR_ONLY: ${GITHUB_PR_ONLY:-true}
-      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
-      LITELLM_API_KEY: ${LITELLM_API_KEY:-}
-      LITELLM_MODEL: ${LITELLM_MODEL:-}
-      LITELLM_FALLBACK_MODEL: ${LITELLM_FALLBACK_MODEL:-}
+      WEBSITE_REPO_BRANCH: ${WEBSITE_REPO_BRANCH:-main}
+      WEBSITE_REPO_FRAMEWORK: ${WEBSITE_REPO_FRAMEWORK:-nextjs-ts-pnpm}
+      WEBSITE_PR_ONLY: ${WEBSITE_PR_ONLY:-true}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
