@@ -114,16 +114,63 @@ func (c *Client) IsConfigured() bool {
 	return c != nil && c.cfg.GitHubConfigured()
 }
 
+// IsWebsiteRepoConfigured reports whether a separate authorized website repository is configured.
+func (c *Client) IsWebsiteRepoConfigured() bool {
+	return c != nil && c.cfg.WebsiteRepoConfigured()
+}
+
 // ValidateTargetRepo prevents writing to personal forks or arbitrary external repositories.
+// Only the platform repository (GITHUB_OWNER/GITHUB_REPO) and explicitly configured
+// separate website repository (WEBSITE_REPO_OWNER/WEBSITE_REPO_NAME) are permitted.
 func (c *Client) ValidateTargetRepo(owner, repo string) error {
-	if !strings.EqualFold(strings.TrimSpace(owner), strings.TrimSpace(c.cfg.GitHubOwner)) ||
-		!strings.EqualFold(strings.TrimSpace(repo), strings.TrimSpace(c.cfg.GitHubRepo)) {
+	o := strings.TrimSpace(owner)
+	r := strings.TrimSpace(repo)
+	if o == "" || r == "" {
 		return ErrRepoNotAuthorized
 	}
-	if owner == "" || repo == "" {
-		return ErrRepoNotAuthorized
+	if strings.EqualFold(o, strings.TrimSpace(c.cfg.GitHubOwner)) &&
+		strings.EqualFold(r, strings.TrimSpace(c.cfg.GitHubRepo)) {
+		return nil
 	}
-	return nil
+	if c.cfg.WebsiteRepoOwner != "" && c.cfg.WebsiteRepoName != "" &&
+		strings.EqualFold(o, strings.TrimSpace(c.cfg.WebsiteRepoOwner)) &&
+		strings.EqualFold(r, strings.TrimSpace(c.cfg.WebsiteRepoName)) {
+		return nil
+	}
+	return ErrRepoNotAuthorized
+}
+
+func (c *Client) tokenForRepo(owner, repo string) (string, error) {
+	if c == nil {
+		return "", ErrNotConfigured
+	}
+	if err := c.ValidateTargetRepo(owner, repo); err != nil {
+		return "", err
+	}
+	o := strings.TrimSpace(owner)
+	r := strings.TrimSpace(repo)
+	if strings.EqualFold(o, strings.TrimSpace(c.cfg.GitHubOwner)) &&
+		strings.EqualFold(r, strings.TrimSpace(c.cfg.GitHubRepo)) {
+		if strings.TrimSpace(c.cfg.GitHubToken) == "" {
+			return "", ErrNotConfigured
+		}
+		return c.cfg.GitHubToken, nil
+	}
+	if strings.TrimSpace(c.cfg.WebsiteRepoToken) != "" {
+		return c.cfg.WebsiteRepoToken, nil
+	}
+	if strings.EqualFold(o, strings.TrimSpace(c.cfg.GitHubOwner)) && strings.TrimSpace(c.cfg.GitHubToken) != "" {
+		return c.cfg.GitHubToken, nil
+	}
+	return "", ErrNotConfigured
+}
+
+func escapeRepoPath(cleanPath string) string {
+	parts := strings.Split(cleanPath, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
 }
 
 // ScanChangesForSecretsAndScope blocks commits touching sensitive security/deploy files or leaking credentials.
@@ -158,31 +205,43 @@ func (c *Client) InspectRepo(ctx context.Context, owner, repo, baseBranch string
 	if repo == "" {
 		repo = c.cfg.GitHubRepo
 	}
+	isWebsiteTarget := c != nil && c.cfg.WebsiteRepoOwner != "" && c.cfg.WebsiteRepoName != "" &&
+		strings.EqualFold(strings.TrimSpace(owner), strings.TrimSpace(c.cfg.WebsiteRepoOwner)) &&
+		strings.EqualFold(strings.TrimSpace(repo), strings.TrimSpace(c.cfg.WebsiteRepoName))
 	if baseBranch == "" {
-		baseBranch = c.cfg.GitHubBaseBranch
+		if isWebsiteTarget && c.cfg.WebsiteRepoBranch != "" {
+			baseBranch = c.cfg.WebsiteRepoBranch
+		} else {
+			baseBranch = c.cfg.GitHubBaseBranch
+		}
+	}
+	prOnly := c.cfg.GitHubPROnly
+	if isWebsiteTarget {
+		prOnly = c.cfg.WebsitePROnly
 	}
 	st := RepoStatus{
-		Configured:      c.IsConfigured(),
-		AuthorizedOwner: c.cfg.GitHubOwner,
-		AuthorizedRepo:  c.cfg.GitHubRepo,
+		Configured:      false,
+		AuthorizedOwner: owner,
+		AuthorizedRepo:  repo,
 		BaseBranch:      baseBranch,
-		PROnly:          c.cfg.GitHubPROnly,
-		PRRequired:      c.cfg.GitHubPROnly,
+		PROnly:          prOnly,
+		PRRequired:      prOnly,
 	}
-	if !c.IsConfigured() {
+	token, tokErr := c.tokenForRepo(owner, repo)
+	if tokErr != nil {
+		if !errors.Is(tokErr, ErrNotConfigured) {
+			st.Error = tokErr.Error()
+		}
 		return st
 	}
-	if err := c.ValidateTargetRepo(owner, repo); err != nil {
-		st.Error = err.Error()
-		return st
-	}
+	st.Configured = true
 
 	var repoMeta struct {
 		Private       bool   `json:"private"`
 		Fork          bool   `json:"fork"`
 		DefaultBranch string `json:"default_branch"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s", url.PathEscape(owner), url.PathEscape(repo)), nil, &repoMeta); err != nil {
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s", url.PathEscape(owner), url.PathEscape(repo)), nil, &repoMeta); err != nil {
 		st.Error = "unable to inspect repository metadata"
 		return st
 	}
@@ -199,10 +258,47 @@ func (c *Client) InspectRepo(ctx context.Context, owner, repo, baseBranch string
 			SHA string `json:"sha"`
 		} `json:"object"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/git/ref/heads/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(baseBranch)), nil, &refMeta); err == nil {
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/git/ref/heads/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(baseBranch)), nil, &refMeta); err == nil {
 		st.HeadSHA = refMeta.Object.SHA
 	}
 	return st
+}
+
+// GetFileContent reads a UTF-8 file and its blob SHA from an authorized GitHub repository.
+func (c *Client) GetFileContent(ctx context.Context, owner, repo, branch, filePath string) (string, string, error) {
+	token, err := c.tokenForRepo(owner, repo)
+	if err != nil {
+		return "", "", err
+	}
+	cleanPath := strings.TrimPrefix(strings.TrimSpace(filePath), "./")
+	if cleanPath == "" || strings.Contains(cleanPath, "..") || strings.HasPrefix(cleanPath, "/") {
+		return "", "", fmt.Errorf("%w: invalid file path %q", ErrDiffPolicyBlocked, filePath)
+	}
+	endpoint := fmt.Sprintf("/repos/%s/%s/contents/%s", url.PathEscape(owner), url.PathEscape(repo), escapeRepoPath(cleanPath))
+	if strings.TrimSpace(branch) != "" {
+		endpoint += "?ref=" + url.QueryEscape(branch)
+	}
+	var out struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+		SHA      string `json:"sha"`
+	}
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, endpoint, nil, &out); err != nil {
+		return "", "", err
+	}
+	if out.Type != "" && out.Type != "file" {
+		return "", out.SHA, fmt.Errorf("expected file, got %q", out.Type)
+	}
+	if strings.EqualFold(out.Encoding, "base64") {
+		cleaned := strings.ReplaceAll(out.Content, "\n", "")
+		decoded, decErr := base64.StdEncoding.DecodeString(cleaned)
+		if decErr != nil {
+			return "", "", fmt.Errorf("decode repository file: %w", decErr)
+		}
+		return string(decoded), out.SHA, nil
+	}
+	return out.Content, out.SHA, nil
 }
 
 // ApplyBranchCommitAndPR creates an isolated branch from baseBranch (never force-pushing),
@@ -212,10 +308,8 @@ func (c *Client) ApplyBranchCommitAndPR(
 	owner, repo, baseBranch, newBranch, commitMsg, prTitle, prBody string,
 	changes []FileChange,
 ) (PullRequestResult, error) {
-	if !c.IsConfigured() {
-		return PullRequestResult{}, ErrNotConfigured
-	}
-	if err := c.ValidateTargetRepo(owner, repo); err != nil {
+	token, err := c.tokenForRepo(owner, repo)
+	if err != nil {
 		return PullRequestResult{}, err
 	}
 	if err := ScanChangesForSecretsAndScope(changes); err != nil {
@@ -231,12 +325,12 @@ func (c *Client) ApplyBranchCommitAndPR(
 			SHA string `json:"sha"`
 		} `json:"object"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/git/ref/heads/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(baseBranch)), nil, &baseRef); err != nil {
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/git/ref/heads/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(baseBranch)), nil, &baseRef); err != nil {
 		return PullRequestResult{}, fmt.Errorf("lookup base branch %s: %w", baseBranch, err)
 	}
 
 	// 2. Create isolated branch (non-force)
-	if err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/git/refs", url.PathEscape(owner), url.PathEscape(repo)), map[string]any{
+	if err := c.doJSONWithToken(ctx, token, http.MethodPost, fmt.Sprintf("/repos/%s/%s/git/refs", url.PathEscape(owner), url.PathEscape(repo)), map[string]any{
 		"ref": "refs/heads/" + newBranch,
 		"sha": baseRef.Object.SHA,
 	}, nil); err != nil {
@@ -251,7 +345,7 @@ func (c *Client) ApplyBranchCommitAndPR(
 		var curFile struct {
 			SHA string `json:"sha"`
 		}
-		if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/contents/%s?ref=%s", url.PathEscape(owner), url.PathEscape(repo), cleanPath, url.QueryEscape(newBranch)), nil, &curFile); err == nil {
+		if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/contents/%s?ref=%s", url.PathEscape(owner), url.PathEscape(repo), escapeRepoPath(cleanPath), url.QueryEscape(newBranch)), nil, &curFile); err == nil {
 			existingSHA = curFile.SHA
 		}
 
@@ -268,7 +362,7 @@ func (c *Client) ApplyBranchCommitAndPR(
 				SHA string `json:"sha"`
 			} `json:"commit"`
 		}
-		if err := c.doJSON(ctx, http.MethodPut, fmt.Sprintf("/repos/%s/%s/contents/%s", url.PathEscape(owner), url.PathEscape(repo), cleanPath), putBody, &putResp); err != nil {
+		if err := c.doJSONWithToken(ctx, token, http.MethodPut, fmt.Sprintf("/repos/%s/%s/contents/%s", url.PathEscape(owner), url.PathEscape(repo), escapeRepoPath(cleanPath)), putBody, &putResp); err != nil {
 			return PullRequestResult{}, fmt.Errorf("commit %s: %w", cleanPath, err)
 		}
 		if putResp.Commit.SHA != "" {
@@ -282,7 +376,7 @@ func (c *Client) ApplyBranchCommitAndPR(
 		HTMLURL string `json:"html_url"`
 		State   string `json:"state"`
 	}
-	if err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/pulls", url.PathEscape(owner), url.PathEscape(repo)), map[string]any{
+	if err := c.doJSONWithToken(ctx, token, http.MethodPost, fmt.Sprintf("/repos/%s/%s/pulls", url.PathEscape(owner), url.PathEscape(repo)), map[string]any{
 		"title": prTitle,
 		"head":  newBranch,
 		"base":  baseBranch,
@@ -301,11 +395,9 @@ func (c *Client) ApplyBranchCommitAndPR(
 
 // GetCommitCIStatus queries GitHub check-runs for a commit SHA.
 func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string) (CIStatusResult, error) {
-	if !c.IsConfigured() {
-		return CIStatusResult{Status: "unknown", Summary: "GitHub not configured"}, ErrNotConfigured
-	}
-	if err := c.ValidateTargetRepo(owner, repo); err != nil {
-		return CIStatusResult{Status: "unknown"}, err
+	token, err := c.tokenForRepo(owner, repo)
+	if err != nil {
+		return CIStatusResult{Status: "unknown", Summary: err.Error()}, err
 	}
 	var out struct {
 		TotalCount int `json:"total_count"`
@@ -315,7 +407,7 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 			Conclusion string `json:"conclusion"`
 		} `json:"check_runs"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/commits/%s/check-runs", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha)), nil, &out); err != nil {
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/commits/%s/check-runs", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha)), nil, &out); err != nil {
 		return CIStatusResult{Status: "unknown"}, err
 	}
 	if out.TotalCount == 0 {
@@ -343,10 +435,8 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 
 // GetLatestDeployment inspects the latest GitHub Deployment and its newest status.
 func (c *Client) GetLatestDeployment(ctx context.Context, owner, repo string) (DeploymentResult, error) {
-	if !c.IsConfigured() {
-		return DeploymentResult{}, ErrNotConfigured
-	}
-	if err := c.ValidateTargetRepo(owner, repo); err != nil {
+	token, err := c.tokenForRepo(owner, repo)
+	if err != nil {
 		return DeploymentResult{}, err
 	}
 	var deps []struct {
@@ -354,7 +444,7 @@ func (c *Client) GetLatestDeployment(ctx context.Context, owner, repo string) (D
 		Environment string `json:"environment"`
 		Ref         string `json:"ref"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/deployments?per_page=1", url.PathEscape(owner), url.PathEscape(repo)), nil, &deps); err != nil {
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/deployments?per_page=1", url.PathEscape(owner), url.PathEscape(repo)), nil, &deps); err != nil {
 		return DeploymentResult{}, err
 	}
 	if len(deps) == 0 {
@@ -364,7 +454,7 @@ func (c *Client) GetLatestDeployment(ctx context.Context, owner, repo string) (D
 		State       string `json:"state"`
 		Description string `json:"description"`
 	}
-	_ = c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/deployments/%d/statuses?per_page=1", url.PathEscape(owner), url.PathEscape(repo), deps[0].ID), nil, &statuses)
+	_ = c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/deployments/%d/statuses?per_page=1", url.PathEscape(owner), url.PathEscape(repo), deps[0].ID), nil, &statuses)
 	state := "pending"
 	desc := ""
 	if len(statuses) > 0 {
@@ -380,7 +470,7 @@ func (c *Client) GetLatestDeployment(ctx context.Context, owner, repo string) (D
 	}, nil
 }
 
-func (c *Client) doJSON(ctx context.Context, method, path string, reqPayload any, out any) error {
+func (c *Client) doJSONWithToken(ctx context.Context, token, method, path string, reqPayload any, out any) error {
 	base, err := url.Parse(c.cfg.GitHubAPIBaseURL)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
 		return errors.New("invalid GITHUB_API_BASE_URL")
@@ -398,7 +488,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, reqPayload any
 		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Authorization", "Bearer "+c.cfg.GitHubToken)
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if reqPayload != nil {
 		req.Header.Set("Content-Type", "application/json")

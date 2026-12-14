@@ -58,6 +58,12 @@ type Config struct {
 	GitHubAPIBaseURL        string
 	GitHubPROnly            bool
 	WebsiteRepoPath         string
+	WebsiteRepoOwner        string
+	WebsiteRepoName         string
+	WebsiteRepoBranch       string
+	WebsiteRepoToken        string
+	WebsiteRepoFramework    string
+	WebsitePROnly           bool
 	LiteLLMBaseURL          string
 	LiteLLMAPIKey           string
 	LiteLLMModel            string
@@ -123,6 +129,12 @@ func Load() (Config, error) {
 		GitHubAPIBaseURL:        getEnvDefault("GITHUB_API_BASE_URL", "https://api.github.com"),
 		GitHubPROnly:            getEnvBool("GITHUB_PR_ONLY", true),
 		WebsiteRepoPath:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_PATH")),
+		WebsiteRepoOwner:        strings.TrimSpace(os.Getenv("WEBSITE_REPO_OWNER")),
+		WebsiteRepoName:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_NAME")),
+		WebsiteRepoBranch:       getEnvDefault("WEBSITE_REPO_BRANCH", "main"),
+		WebsiteRepoToken:        strings.TrimSpace(os.Getenv("WEBSITE_REPO_TOKEN")),
+		WebsiteRepoFramework:    getEnvDefault("WEBSITE_REPO_FRAMEWORK", "nextjs-ts-pnpm"),
+		WebsitePROnly:           getEnvBool("WEBSITE_PR_ONLY", true),
 		LiteLLMBaseURL:          strings.TrimSpace(os.Getenv("LITELLM_BASE_URL")),
 		LiteLLMAPIKey:           strings.TrimSpace(os.Getenv("LITELLM_API_KEY")),
 		LiteLLMModel:            strings.TrimSpace(os.Getenv("LITELLM_MODEL")),
@@ -230,6 +242,11 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("github_configured", c.GitHubConfigured()),
 		slog.String("github_repo", c.GitHubOwner+"/"+c.GitHubRepo),
 		slog.String("github_token", "[REDACTED]"),
+		slog.Bool("website_repo_configured", c.WebsiteRepoConfigured()),
+		slog.String("website_repo", c.WebsiteRepoSlug()),
+		slog.String("website_repo_framework", c.WebsiteRepoFramework),
+		slog.Bool("website_pr_only", c.WebsitePROnly),
+		slog.String("website_repo_token", "[REDACTED]"),
 		slog.Bool("litellm_configured", c.LiteLLMConfigured()),
 		slog.String("litellm_model", c.LiteLLMModel),
 		slog.String("litellm_api_key", "[REDACTED]"),
@@ -244,6 +261,26 @@ func (c Config) GoogleOAuthConfigured() bool {
 // GitHubConfigured returns true when a repository-scoped token, owner, and repo are present.
 func (c Config) GitHubConfigured() bool {
 	return c.GitHubToken != "" && c.GitHubOwner != "" && c.GitHubRepo != ""
+}
+
+// WebsiteRepoConfigured returns true when a separate authorized website repository
+// owner, name, and scoped repository token (or same-owner GitHub token) are configured.
+func (c Config) WebsiteRepoConfigured() bool {
+	if c.WebsiteRepoOwner == "" || c.WebsiteRepoName == "" {
+		return false
+	}
+	if c.WebsiteRepoToken != "" {
+		return true
+	}
+	return strings.EqualFold(c.WebsiteRepoOwner, c.GitHubOwner) && c.GitHubToken != ""
+}
+
+// WebsiteRepoSlug returns owner/repo when configured, or an empty string otherwise.
+func (c Config) WebsiteRepoSlug() string {
+	if c.WebsiteRepoOwner == "" || c.WebsiteRepoName == "" {
+		return ""
+	}
+	return c.WebsiteRepoOwner + "/" + c.WebsiteRepoName
 }
 
 // LiteLLMConfigured returns true when base URL, API key, and model alias are present.

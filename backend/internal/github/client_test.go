@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -91,5 +92,71 @@ func TestGitHubMockBranchCommitPRAndCheckRuns(t *testing.T) {
 	ci, err := cl.GetCommitCIStatus(context.Background(), "Macwell-Technologies", "macwell-seo-platform", pr.HeadSHA)
 	if err != nil || ci.Status != "success" || ci.TotalCount != 2 {
 		t.Fatalf("GetCommitCIStatus failed: %+v err=%v", ci, err)
+	}
+}
+
+func TestGitHubSeparateWebsiteRepoIsolationAndGetFileContent(t *testing.T) {
+	var seenWebsiteAuth, seenPlatformAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell":
+			seenWebsiteAuth = r.Header.Get("Authorization")
+			_ = json.NewEncoder(w).Encode(map[string]any{"private": true, "fork": false, "default_branch": "main"})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/git/ref/heads/main":
+			_ = json.NewEncoder(w).Encode(map[string]any{"object": map[string]string{"sha": "websha123"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/contents/src/config/seo.ts":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"type":     "file",
+				"encoding": "base64",
+				"sha":      "blobsha1",
+				"content":  base64.StdEncoding.EncodeToString([]byte("export const siteSEO = {};\n")),
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/Macwell-Technologies/macwell-seo-platform":
+			seenPlatformAuth = r.Header.Get("Authorization")
+			_ = json.NewEncoder(w).Encode(map[string]any{"private": false, "fork": false, "default_branch": "main"})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cfg := config.Config{
+		GitHubToken:          "platform-token",
+		GitHubOwner:          "Macwell-Technologies",
+		GitHubRepo:           "macwell-seo-platform",
+		GitHubBaseBranch:     "main",
+		GitHubAPIBaseURL:     srv.URL,
+		GitHubPROnly:         true,
+		WebsiteRepoOwner:     "savangajera7",
+		WebsiteRepoName:      "macwell",
+		WebsiteRepoBranch:    "main",
+		WebsiteRepoToken:     "website-token",
+		WebsiteRepoFramework: "nextjs-ts-pnpm",
+		WebsitePROnly:        true,
+	}
+	cl := NewClient(cfg, nil)
+
+	if !cl.IsWebsiteRepoConfigured() {
+		t.Fatal("expected website repo configured")
+	}
+	if err := cl.ValidateTargetRepo("savangajera7", "macwell"); err != nil {
+		t.Fatalf("expected authorized website repo, got %v", err)
+	}
+	if err := cl.ValidateTargetRepo("savangajera7", "other-repo"); !errors.Is(err, ErrRepoNotAuthorized) {
+		t.Fatalf("expected unauthorized other repo to fail, got %v", err)
+	}
+
+	st := cl.InspectRepo(context.Background(), "savangajera7", "macwell", "main")
+	if !st.Connected || st.HeadSHA != "websha123" || !st.PROnly {
+		t.Fatalf("unexpected website repo inspect result: %+v", st)
+	}
+	_ = cl.InspectRepo(context.Background(), "Macwell-Technologies", "macwell-seo-platform", "main")
+	if seenWebsiteAuth != "Bearer website-token" || seenPlatformAuth != "Bearer platform-token" {
+		t.Fatalf("unexpected token isolation: web=%q platform=%q", seenWebsiteAuth, seenPlatformAuth)
+	}
+
+	content, sha, err := cl.GetFileContent(context.Background(), "savangajera7", "macwell", "main", "src/config/seo.ts")
+	if err != nil || sha != "blobsha1" || !strings.Contains(content, "siteSEO") {
+		t.Fatalf("GetFileContent failed: content=%q sha=%q err=%v", content, sha, err)
 	}
 }

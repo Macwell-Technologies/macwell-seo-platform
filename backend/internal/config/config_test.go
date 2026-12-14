@@ -81,6 +81,7 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 	cfg.GoogleOAuthClientSecret = "google-secret-value-123"
 	cfg.GooglePSIAPIKey = "psi-api-key-value-456"
 	cfg.GitHubToken = "gh-token-secret-789"
+	cfg.WebsiteRepoToken = "website-repo-token-secret-555"
 	cfg.LiteLLMAPIKey = "litellm-secret-key-012"
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
@@ -94,6 +95,7 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 		cfg.GoogleOAuthClientSecret,
 		cfg.GooglePSIAPIKey,
 		cfg.GitHubToken,
+		cfg.WebsiteRepoToken,
 		cfg.LiteLLMAPIKey,
 	} {
 		if strings.Contains(out, secret) {
@@ -102,5 +104,25 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 	}
 	if !strings.Contains(out, "[REDACTED]") {
 		t.Fatalf("expected [REDACTED] markers in logs: %s", out)
+	}
+}
+
+func TestWebsiteRepoConfigured(t *testing.T) {
+	cfg := validBaseConfig()
+	if cfg.WebsiteRepoConfigured() {
+		t.Fatal("expected website repo unconfigured by default")
+	}
+	cfg.WebsiteRepoOwner = "savangajera7"
+	cfg.WebsiteRepoName = "macwell"
+	cfg.GitHubToken = "org-only-token"
+	if cfg.WebsiteRepoConfigured() {
+		t.Fatal("should not reuse different-owner GITHUB_TOKEN without WEBSITE_REPO_TOKEN")
+	}
+	cfg.WebsiteRepoToken = "website-scoped-token"
+	if !cfg.WebsiteRepoConfigured() {
+		t.Fatal("expected website repo configured when dedicated token is set")
+	}
+	if cfg.WebsiteRepoSlug() != "savangajera7/macwell" {
+		t.Fatalf("unexpected slug: %q", cfg.WebsiteRepoSlug())
 	}
 }
