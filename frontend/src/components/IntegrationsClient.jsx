@@ -433,18 +433,28 @@ export function IntegrationsClient({ initialData, initialError = "", userRole = 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">LiteLLM Optimizer (Optional)</h2>
-              <p className="mt-1 text-xs text-slate-500">{data?.litellm_model ? `Model alias: ${data.litellm_model}` : "Advisory reasoning & drafting"}</p>
+              <h2 className="text-sm font-semibold text-slate-900">AI Provider Pool &amp; Peer Reviewer</h2>
+              <p className="mt-1 text-xs text-slate-500">{data?.litellm_model ? `Author: ${data.litellm_model}` : "Advisory reasoning, drafting & cross-model verification"}</p>
             </div>
             <StatusPill tone={data?.litellm_configured ? "success" : "neutral"}>
-              {data?.litellm_configured ? "Configured" : "Optional · Deterministic Mode"}
+              {data?.litellm_configured ? (data?.ai_reviewer_configured ? "Multi-Provider + Peer Review" : "Configured") : "Optional · Deterministic Mode"}
             </StatusPill>
           </div>
           <p className="mt-3 text-xs text-slate-600">
             {data?.litellm_configured
-              ? "LiteLLM is configured with strict daily token/USD budgets and untrusted-data sanitization."
-              : "Optional: configure LITELLM_BASE_URL, LITELLM_API_KEY, and LITELLM_MODEL. Core audits and planner run deterministically without AI."}
+              ? "OpenAI-compatible providers run with daily token/USD budgets, failover, and strict deterministic safety bounds."
+              : "Optional: configure LITELLM_* (Author), AI_REVIEWER_* (Cross-model verifier), and AI_SECONDARY_*. Core audits run deterministically without AI."}
           </p>
+          {Array.isArray(data?.ai_providers) && data.ai_providers.length > 0 ? (
+            <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+              {data.ai_providers.map((p) => (
+                <li key={`${p.name}-${p.role}`} className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-700">{p.role}</span>
+                  <span className="truncate font-mono">{p.model}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">

@@ -203,8 +203,28 @@ describe("Dashboard components", () => {
     render(<AgentSchedulerClient siteID={1} timezone="Asia/Kolkata" initialSchedules={[]} />);
     expect(screen.getByText("No scheduled agent jobs seeded yet")).toBeInTheDocument();
 
-    render(<AgentChangesClient siteID={1} initialChanges={[]} initialImpacts={[]} />);
-    expect(screen.getByText("No GitHub change executions recorded yet")).toBeInTheDocument();
+    render(
+      <AgentChangesClient
+        siteID={1}
+        initialChanges={[
+          {
+            id: 1,
+            branch_name: "seo/task-1-meta-title",
+            deployment_status: "verified",
+            ci_status: "success",
+            reviewer_verdict: "approved",
+            reviewer_model: "gemini-2.5-flash",
+            reviewer_notes: "Matches Macwell service truth and metadata length limits.",
+            merged_commit_sha: "abc123def456",
+          },
+        ]}
+        initialImpacts={[]}
+      />
+    );
+    expect(screen.getByText(/review: approved \(gemini-2\.5-flash\)/)).toBeInTheDocument();
+
+    render(<CompetitorsClient siteID={1} initialCompetitors={[]} userRole="admin" />);
+    expect(screen.getByText("Auto-Discover Competitors & Plan Updates")).toBeInTheDocument();
 
     render(<AgentActivityClient siteID={1} initialDecisions={[]} initialExecutions={[]} />);
     expect(screen.getByText("No autonomous agent decisions recorded yet")).toBeInTheDocument();

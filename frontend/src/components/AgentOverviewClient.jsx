@@ -254,6 +254,54 @@ export function AgentOverviewClient({
                     {cfg?.auto_execute_low_risk ? "Permitted" : "Manual"}
                   </button>
                 </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div>
+                    <p className="font-medium text-slate-900">Require cross-model peer review before PRs</p>
+                    <p className="text-slate-500">Independent AI reviewer + deterministic validator verify every change</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!isAdmin || busy || !cfg}
+                    onClick={() => handleToggleConfig("require_peer_review")}
+                    className={`rounded-md px-2.5 py-1 font-medium ${
+                      cfg?.require_peer_review ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                    } disabled:opacity-50`}
+                  >
+                    {cfg?.require_peer_review ? "Required" : "Deterministic Only"}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div>
+                    <p className="font-medium text-slate-900">Auto-merge verified low-risk PRs</p>
+                    <p className="text-slate-500">Squash-merges and deploys only after peer review &amp; green CI checks pass</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!isAdmin || busy || !cfg}
+                    onClick={() => handleToggleConfig("auto_merge_low_risk_pr")}
+                    className={`rounded-md px-2.5 py-1 font-medium ${
+                      cfg?.auto_merge_low_risk_pr ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                    } disabled:opacity-50`}
+                  >
+                    {cfg?.auto_merge_low_risk_pr ? "Auto-Merge" : "Review PR"}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div>
+                    <p className="font-medium text-slate-900">Auto-discover &amp; analyze competitors</p>
+                    <p className="text-slate-500">Fetches live competitor pages safely, finds service gaps, and queues tasks</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!isAdmin || busy || !cfg}
+                    onClick={() => handleToggleConfig("auto_discover_competitors")}
+                    className={`rounded-md px-2.5 py-1 font-medium ${
+                      cfg?.auto_discover_competitors ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                    } disabled:opacity-50`}
+                  >
+                    {cfg?.auto_discover_competitors ? "Autonomous" : "Paused"}
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div className="rounded-lg border border-slate-100 p-3">
                     <p className="font-medium text-slate-900">Platform GitHub Repo</p>
@@ -276,10 +324,10 @@ export function AgentOverviewClient({
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 p-3">
-                    <p className="font-medium text-slate-900">LiteLLM Provider (Optional)</p>
+                    <p className="font-medium text-slate-900">AI Provider Pool &amp; Reviewer</p>
                     <p className="mt-1 text-slate-600">
                       {llm?.configured
-                        ? `Model: ${llm.model} · Tokens today: ${llm?.usage_today?.total_tokens || 0}`
+                        ? `Author: ${llm.model} · Reviewer: ${llm.peer_reviewer_configured ? llm.peer_reviewer_model : "Deterministic Gate"} · Pool: ${Array.isArray(llm.providers) ? llm.providers.length : 1} · Tokens today: ${llm?.usage_today?.total_tokens || 0}`
                         : "Unavailable / Deterministic mode active"}
                     </p>
                   </div>

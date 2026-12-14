@@ -91,6 +91,11 @@ export function AgentChangesClient({ siteID, initialChanges = [], initialImpacts
                   <StatusPill tone={c.ci_status === "success" ? "success" : c.ci_status === "failure" ? "danger" : "neutral"}>
                     CI: {c.ci_status}
                   </StatusPill>
+                  {c.reviewer_verdict ? (
+                    <StatusPill tone={c.reviewer_verdict === "approved" ? "success" : c.reviewer_verdict === "rejected" ? "danger" : "neutral"}>
+                      review: {c.reviewer_verdict}{c.reviewer_model ? ` (${c.reviewer_model})` : ""}
+                    </StatusPill>
+                  ) : null}
                 </div>
                 {c.pr_url ? (
                   <a href={c.pr_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">
@@ -100,7 +105,13 @@ export function AgentChangesClient({ siteID, initialChanges = [], initialImpacts
                 ) : null}
               </div>
               <p className="mt-2 text-xs text-slate-600">{c.verification_notes || c.validation_output}</p>
-              {c.commit_sha ? <p className="mt-1 font-mono text-[11px] text-slate-400">Commit: {c.commit_sha}</p> : null}
+              {c.reviewer_notes ? <p className="mt-1 text-xs text-slate-500">Peer Review: {c.reviewer_notes}</p> : null}
+              {c.commit_sha || c.merged_commit_sha ? (
+                <p className="mt-1 font-mono text-[11px] text-slate-400">
+                  {c.commit_sha ? `Commit: ${c.commit_sha}` : ""}
+                  {c.merged_commit_sha ? `${c.commit_sha ? " · " : ""}Merged: ${c.merged_commit_sha}` : ""}
+                </p>
+              ) : null}
             </section>
           ))}
         </div>

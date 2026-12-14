@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Globe, Play } from "lucide-react";
+import { AlertCircle, CheckCircle2, Globe, Play, Sparkles } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { EmptyState } from "@/components/EmptyState";
 import { MotionSection } from "@/components/MotionSection";
@@ -48,13 +48,46 @@ export function CompetitorsClient({ siteID = 0, initialCompetitors = [], initial
     }
   }
 
+  async function handleDiscover() {
+    if (!siteID) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await apiRequest("/api/v1/competitors/discover", {
+        method: "POST",
+        body: { site_id: siteID },
+      });
+      const list = await apiRequest(`/api/v1/competitors?site_id=${siteID}`);
+      setCompetitors(list?.competitors || []);
+      const analyzed = res?.discovery?.competitors_analyzed || 0;
+      const tasksCreated = res?.plan_summary?.tasks_created || 0;
+      setNotice(`Discovered & verified ${analyzed} competitor page(s) and queued ${tasksCreated} autonomous SEO improvement task(s).`);
+    } catch (err) {
+      setError(err?.message || "Automatic competitor discovery failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-950">Competitor Research</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          SSRF-protected analysis of publicly accessible competitor pages compared against Macwell Technologies&apos; real service pillars. Never scrapes search engine SERPs.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950">Competitor Research</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            SSRF-protected analysis of publicly accessible competitor pages compared against Macwell Technologies&apos; real service pillars. Never scrapes search engine SERPs.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!canEdit || !siteID || busy}
+          onClick={handleDiscover}
+          className="inline-flex items-center gap-1.5 self-start rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{busy ? "Discovering..." : "Auto-Discover Competitors & Plan Updates"}</span>
+        </button>
       </div>
 
       {error ? (
