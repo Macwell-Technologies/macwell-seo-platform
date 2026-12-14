@@ -1,0 +1,88 @@
+name: macwell-seo
+
+# Isolated Docker Compose project for Macwell SEO Platform.
+# Uses the existing host MySQL 8.0.46 server on port 3306 (no duplicate MySQL container).
+# IMPORTANT: Verify VPS host MySQL listener, Docker bridge gateway, and free ports (8086, 3021)
+# before running in production.
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: macwell-seo-backend
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      BACKEND_PORT: "8086"
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-macwell_seo}
+      DB_USER: ${DB_USER:-macwell_seo_app}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://seo.macwelltechnologies.com}
+      AUTO_PUBLISH_ENABLED: ${AUTO_PUBLISH_ENABLED:-false}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8086}:8086"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - macwell_seo_internal
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8086/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: macwell-seo-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3021"
+      HOSTNAME: 0.0.0.0
+      BACKEND_INTERNAL_URL: http://backend:8086
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Macwell SEO Platform}
+      NEXT_PUBLIC_TARGET_SITE: ${NEXT_PUBLIC_TARGET_SITE:-macwelltechnologies.com}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3021}:3021"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - macwell_seo_internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3021/login').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  macwell_seo_internal:
+    driver: bridge

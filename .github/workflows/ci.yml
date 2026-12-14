@@ -1,0 +1,213 @@
+name: CI — Backend, Frontend, Security & Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-test:
+    name: Go Tests, Vet & MySQL 8.0 Migrations
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: macwell_seo_ci
+          MYSQL_USER: macwell_seo_app
+          MYSQL_PASSWORD: ci_app_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: backend/go.sum
+
+      - name: Check formatting
+        working-directory: backend
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet and build
+        working-directory: backend
+        run: |
+          go vet ./...
+          go build ./...
+
+      - name: Grant migration test schema privileges to CI user
+        run: |
+          mysql -h 127.0.0.1 -P 3306 -uroot -pci_root_password -e \
+            "CREATE DATABASE IF NOT EXISTS macwell_seo_ci_migrate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+             GRANT ALL PRIVILEGES ON macwell_seo_ci_migrate.* TO 'macwell_seo_app'@'%';
+             FLUSH PRIVILEGES;"
+
+      - name: Run unit, migration & MySQL 8.0 integration tests
+        working-directory: backend
+        env:
+          RUN_DB_TESTS: "1"
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: "3306"
+          TEST_DB_NAME: macwell_seo_ci
+          TEST_MIGRATE_DB_NAME: macwell_seo_ci_migrate
+          TEST_DB_USER: macwell_seo_app
+          TEST_DB_PASSWORD: ci_app_password
+        run: go test -race -count=1 ./...
+
+  backend-security:
+    name: Go Vulnerability & Static Security Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: backend/go.sum
+
+      - name: Run govulncheck
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: Run gosec
+        working-directory: backend
+        run: go run github.com/securego/gosec/v2/cmd/gosec@latest ./...
+
+  frontend-ci:
+    name: Frontend Lint, Tests, Audit & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Verify no TypeScript source files exist
+        working-directory: frontend
+        run: |
+          if find src __tests__ -type f \( -name "*.ts" -o -name "*.tsx" \) | grep -q .; then
+            echo "ERROR: TypeScript files found; frontend must remain JavaScript only."
+            exit 1
+          fi
+
+      - name: Run ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Run Vitest component tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Run npm audit (high/critical)
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+      - name: Build Next.js production bundle
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+  docker-build:
+    name: Docker Build Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate Compose configuration
+        run: docker compose -f deploy/docker-compose.yml config -q
+
+      - name: Build backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          load: true
+          tags: macwell-seo-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          load: true
+          tags: macwell-seo-frontend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan built images with Trivy
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: macwell-seo-backend:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Scan frontend image with Trivy
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: macwell-seo-frontend:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+  secret-scan:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks CLI
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --verbose --redact
