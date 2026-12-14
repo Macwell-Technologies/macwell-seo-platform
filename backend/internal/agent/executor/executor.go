@@ -60,7 +60,7 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 	dec := policy.Evaluate(e.cfg.AutoPublishEnabled, acfg, task.ActionCategory, len(affectedURLs), dailyCount)
 
 	var consumedApproval *db.AgentApprovalRecord
-	if task.Status == "approved" {
+	if task.Status == "approved" || task.PreClaimStatus == "approved" {
 		// Human-approved path: locate approved record and consume its single-use nonce atomically.
 		approvals, err := e.store.ListAgentApprovals(ctx, site.ID, "approved", 50)
 		if err != nil {

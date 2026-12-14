@@ -103,7 +103,7 @@ func (q *Queue) executeOne(ctx context.Context, site db.SiteRecord, acfg db.Agen
 
 		nextStatus := "queued"
 		attemptStatus := "retrying"
-		if task.AttemptCount >= task.MaxAttempts {
+		if task.AttemptCount >= task.MaxAttempts || ((task.Status == "approved" || task.PreClaimStatus == "approved") && res.TaskStatus == "failed") {
 			nextStatus = "failed"
 			attemptStatus = "failed"
 		}

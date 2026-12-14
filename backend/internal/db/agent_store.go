@@ -594,8 +594,8 @@ func (s *MySQLStore) EnqueueAgentTask(ctx context.Context, in AgentTaskInput) (A
 			 evidence, observed_facts_json, calculated_metrics_json, heuristic_notes, ai_suggestion,
 			 affected_urls_json, expected_benefit, confidence, severity, priority_score, estimated_effort,
 			 risk_level, required_permission, proposed_action_json, validation_criteria_json, rollback_plan,
-			 status, max_attempts, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			 status, max_attempts, next_attempt_at, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), ?)`
 	res, err := s.db.ExecContext(ctx, q,
 		in.SiteID, in.PlanID, truncateStr(in.IdempotencyKey, 64), src, in.SourceRefID,
 		truncateStr(in.ActionCategory, 64), truncateStr(in.Title, 255), in.Description, in.Evidence,
@@ -725,6 +725,7 @@ func (s *MySQLStore) ClaimDueAgentTasks(ctx context.Context, workerID string, no
 		); err != nil {
 			return nil, fmt.Errorf("claim task lock: %w", err)
 		}
+		out[i].PreClaimStatus = out[i].Status
 		out[i].Status = "running"
 		out[i].LockedBy = workerID
 		out[i].LockedUntil = &leaseUntil
@@ -741,15 +742,26 @@ func (s *MySQLStore) RecoverExpiredAgentLocks(ctx context.Context, now time.Time
 	var totalRecovered int64
 
 	res1, err := s.db.ExecContext(ctx, `
-		UPDATE agent_tasks
-		SET status = 'queued', locked_by = '', locked_until = NULL, last_error = 'recovered after expired worker lease'
-		WHERE status = 'running' AND (locked_until IS NULL OR locked_until < ?)`, nowUTC)
+		UPDATE agent_tasks t
+		LEFT JOIN agent_approvals a ON a.task_id = t.id AND a.status = 'approved'
+		SET t.status = IF(a.id IS NOT NULL, 'approved', 'queued'),
+		    t.locked_by = '',
+		    t.locked_until = NULL,
+		    t.last_error = 'recovered after expired worker lease'
+		WHERE t.status = 'running' AND (t.locked_until IS NULL OR t.locked_until < ?)`, nowUTC)
 	if err != nil {
 		return 0, fmt.Errorf("recover expired task locks: %w", err)
 	}
 	if n, err := res1.RowsAffected(); err == nil {
 		totalRecovered += n
 	}
+
+	// Normalize any unattempted tasks whose default timestamp came from a non-UTC server clock.
+	_, _ = s.db.ExecContext(ctx, `
+		UPDATE agent_tasks
+		SET next_attempt_at = ?
+		WHERE attempt_count = 0 AND status IN ('queued', 'approved') AND next_attempt_at > ?`,
+		nowUTC, nowUTC)
 
 	res2, err := s.db.ExecContext(ctx, `
 		UPDATE agent_scheduled_jobs
@@ -1086,8 +1098,17 @@ func (s *MySQLStore) DecideAgentApproval(ctx context.Context, id uint64, approve
 	if affected == 0 {
 		return AgentApprovalRecord{}, fmt.Errorf("%w: concurrent decision detected", ErrConflict)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE agent_tasks SET status = ?, next_attempt_at = UTC_TIMESTAMP(6) WHERE id = ?`, taskStatus, rec.TaskID); err != nil {
-		return AgentApprovalRecord{}, fmt.Errorf("update task after approval: %w", err)
+	if approved {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE agent_tasks
+			SET status = ?, attempt_count = 0, locked_by = '', locked_until = NULL, last_error = '', next_attempt_at = UTC_TIMESTAMP(6)
+			WHERE id = ?`, taskStatus, rec.TaskID); err != nil {
+			return AgentApprovalRecord{}, fmt.Errorf("update task after approval: %w", err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE agent_tasks SET status = ?, next_attempt_at = UTC_TIMESTAMP(6) WHERE id = ?`, taskStatus, rec.TaskID); err != nil {
+			return AgentApprovalRecord{}, fmt.Errorf("update task after rejection: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return AgentApprovalRecord{}, fmt.Errorf("commit approval decision: %w", err)

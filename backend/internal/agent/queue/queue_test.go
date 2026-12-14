@@ -16,11 +16,13 @@ import (
 type fakeQueueStore struct {
 	db.Store
 	tasks           []db.AgentTaskRecord
+	approvals       []db.AgentApprovalRecord
 	attempts        []db.AgentTaskAttemptRecord
 	recoverCalled   bool
 	claimCalls      atomic.Int32
 	finishedStatus  string
 	finishedBackoff uint32
+	consumedNonces  int
 }
 
 func (f *fakeQueueStore) RecoverExpiredAgentLocks(ctx context.Context, now time.Time) (int64, error) {
@@ -34,6 +36,7 @@ func (f *fakeQueueStore) ClaimDueAgentTasks(ctx context.Context, workerID string
 	}
 	for i := range f.tasks {
 		f.tasks[i].AttemptCount++
+		f.tasks[i].PreClaimStatus = f.tasks[i].Status
 		f.tasks[i].Status = "running"
 	}
 	return f.tasks, nil
@@ -60,7 +63,34 @@ func (f *fakeQueueStore) CountRecentGitHubChanges(ctx context.Context, siteID ui
 }
 
 func (f *fakeQueueStore) CreateAgentApproval(ctx context.Context, in db.AgentApprovalInput) (db.AgentApprovalRecord, error) {
-	return db.AgentApprovalRecord{ID: 1, SiteID: in.SiteID, TaskID: in.TaskID, ApprovalNonce: in.ApprovalNonce, Status: "pending"}, nil
+	rec := db.AgentApprovalRecord{ID: uint64(len(f.approvals) + 1), SiteID: in.SiteID, TaskID: in.TaskID, ApprovalNonce: in.ApprovalNonce, Status: "pending"}
+	f.approvals = append(f.approvals, rec)
+	return rec, nil
+}
+
+func (f *fakeQueueStore) ListAgentApprovals(ctx context.Context, siteID uint64, status string, limit int) ([]db.AgentApprovalRecord, error) {
+	var out []db.AgentApprovalRecord
+	for _, a := range f.approvals {
+		if a.SiteID == siteID && (status == "" || a.Status == status) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeQueueStore) ConsumeApprovedNonce(ctx context.Context, approvalID uint64, nonce string) (bool, error) {
+	for i := range f.approvals {
+		if f.approvals[i].ID == approvalID && f.approvals[i].ApprovalNonce == nonce && f.approvals[i].Status == "approved" {
+			f.approvals[i].Status = "consumed"
+			f.consumedNonces++
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeQueueStore) CreateGitHubChange(ctx context.Context, in db.GitHubChangeInput) (db.GitHubChangeRecord, error) {
+	return db.GitHubChangeRecord{ID: 1, SiteID: in.SiteID, TaskID: in.TaskID}, nil
 }
 
 func (f *fakeQueueStore) InsertAgentDecision(ctx context.Context, in db.AgentDecisionInput) error {
@@ -92,5 +122,46 @@ func TestQueueRecoveryAndProcessing(t *testing.T) {
 	}
 	if store.finishedStatus != "awaiting_approval" {
 		t.Fatalf("expected manual kill-switch to move task to awaiting_approval, got %q", store.finishedStatus)
+	}
+}
+
+func TestQueueClaimedApprovedTaskExecutesInsteadOfRequeueingApproval(t *testing.T) {
+	store := &fakeQueueStore{
+		tasks: []db.AgentTaskRecord{
+			{
+				ID:             6,
+				SiteID:         1,
+				ActionCategory: "meta_title",
+				Title:          "Resolve Duplicate <title> shared across 12 pages",
+				RiskLevel:      "medium",
+				Status:         "approved",
+				MaxAttempts:    3,
+			},
+		},
+		approvals: []db.AgentApprovalRecord{
+			{
+				ID:            11,
+				SiteID:        1,
+				TaskID:        6,
+				ApprovalNonce: "nonce-approved-6",
+				Status:        "approved",
+			},
+		},
+	}
+	exec := executor.New(config.Config{AutoPublishEnabled: true}, store, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	q := New(store, exec, "test-worker", slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	n, err := q.ProcessPending(context.Background(), db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com", BaseURL: "https://macwelltechnologies.com"}, db.AgentConfigRecord{SiteID: 1, Enabled: true}, 2)
+	if err != nil || n != 1 {
+		t.Fatalf("expected ProcessPending to process 1 approved task, got n=%d err=%v", n, err)
+	}
+	if store.consumedNonces != 1 {
+		t.Fatalf("expected approved nonce to be consumed once, got %d", store.consumedNonces)
+	}
+	if len(store.approvals) != 1 {
+		t.Fatalf("expected no duplicate pending approval created, got %d approvals", len(store.approvals))
+	}
+	if store.finishedStatus != "deferred" {
+		t.Fatalf("expected approved task without GitHub token to finish as deferred after consuming nonce, got %q", store.finishedStatus)
 	}
 }

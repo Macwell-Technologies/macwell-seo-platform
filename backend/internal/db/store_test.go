@@ -209,3 +209,15 @@ func TestMySQLStoreIntegration(t *testing.T) {
 		t.Fatalf("GetAPIQuotaUsage failed: %+v err=%v", qUsage, err)
 	}
 }
+
+func TestBuildMySQLConfigSetsUTCTimeZone(t *testing.T) {
+	mc := BuildMySQLConfig(config.Config{
+		DBHost: "127.0.0.1", DBPort: 3306, DBName: "macwell_seo", DBUser: "u", DBPassword: "p",
+	}, false)
+	if mc.Loc != time.UTC {
+		t.Fatalf("expected mc.Loc UTC, got %v", mc.Loc)
+	}
+	if got := mc.Params["time_zone"]; got != "'+00:00'" {
+		t.Fatalf("expected MySQL session time_zone='+00:00', got %q", got)
+	}
+}

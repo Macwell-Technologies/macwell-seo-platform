@@ -190,6 +190,10 @@ func TestPhase5MySQLPersistenceIntegration(t *testing.T) {
 	if err != nil || decided.Status != "approved" {
 		t.Fatalf("DecideAgentApproval failed: %+v err=%v", decided, err)
 	}
+	claimedApproved, err := store.ClaimDueAgentTasks(ctx, "worker-approved", time.Now().UTC().Add(time.Second), 5*time.Minute, 2)
+	if err != nil || len(claimedApproved) != 1 || claimedApproved[0].PreClaimStatus != "approved" || claimedApproved[0].Status != "running" {
+		t.Fatalf("expected approved task claim to preserve PreClaimStatus=approved, got %+v err=%v", claimedApproved, err)
+	}
 	if _, err := store.DecideAgentApproval(ctx, app.ID, false, user.ID, "Double decide"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected ErrConflict on duplicate approval decision, got %v", err)
 	}

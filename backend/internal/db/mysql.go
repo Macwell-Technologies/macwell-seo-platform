@@ -26,6 +26,7 @@ func BuildMySQLConfig(cfg config.Config, multiStatements bool) *mysql.Config {
 	mc.Collation = "utf8mb4_unicode_ci"
 	mc.AllowNativePasswords = true
 	mc.MultiStatements = multiStatements
+	mc.Params = map[string]string{"time_zone": "'+00:00'"}
 	mc.Timeout = 10 * time.Second
 	mc.ReadTimeout = 15 * time.Second
 	mc.WriteTimeout = 15 * time.Second

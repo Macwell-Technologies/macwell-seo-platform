@@ -235,6 +235,7 @@ type AgentTaskRecord struct {
 	ValidationCriteriaJSON string     `json:"validation_criteria_json,omitempty"`
 	RollbackPlan           string     `json:"rollback_plan"`
 	Status                 string     `json:"status"`
+	PreClaimStatus         string     `json:"-"`
 	AttemptCount           uint8      `json:"attempt_count"`
 	MaxAttempts            uint8      `json:"max_attempts"`
 	NextAttemptAt          time.Time  `json:"next_attempt_at"`
