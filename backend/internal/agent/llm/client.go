@@ -284,25 +284,49 @@ func (c *Client) PeerReviewChange(ctx context.Context, siteID *uint64, authorMod
 		}
 	}
 
-	// 2. Select an independent Reviewer LLM if configured.
-	rev, hasRev := c.selectReviewerProvider(authorModel)
-	if !hasRev {
+	// 2. Collect all independent reviewer candidates (dedicated reviewer -> fallback -> non-author pool).
+	type reviewCandidate struct {
+		provider config.AIProviderConfig
+		model    string
+	}
+	var candidates []reviewCandidate
+	addCandidate := func(p config.AIProviderConfig, m string) {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			return
+		}
+		for _, ex := range candidates {
+			if strings.EqualFold(ex.provider.BaseURL, p.BaseURL) && strings.EqualFold(ex.model, m) {
+				return
+			}
+		}
+		candidates = append(candidates, reviewCandidate{provider: p, model: m})
+	}
+	providers := c.cfg.AIProviders()
+	for _, p := range providers {
+		if p.Role == "reviewer" {
+			addCandidate(p, p.Model)
+			addCandidate(p, p.FallbackModel)
+		}
+	}
+	for _, p := range providers {
+		if p.Role == "pool" {
+			if !strings.EqualFold(p.Model, authorModel) || !strings.EqualFold(p.BaseURL, c.cfg.LiteLLMBaseURL) {
+				addCandidate(p, p.Model)
+			}
+			if !strings.EqualFold(p.FallbackModel, authorModel) || !strings.EqualFold(p.BaseURL, c.cfg.LiteLLMBaseURL) {
+				addCandidate(p, p.FallbackModel)
+			}
+		}
+	}
+	if rev, hasRev := c.selectReviewerProvider(authorModel); hasRev {
+		addCandidate(rev, rev.Model)
+		addCandidate(rev, rev.FallbackModel)
+	}
+	if len(candidates) == 0 {
 		return PeerReviewResult{
 			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
 			Mode: "deterministic_fallback", Notes: "Deterministic safety & length checks passed (no separate AI reviewer model configured).",
-		}
-	}
-	if err := c.checkDailyBudget(ctx, siteID, rev.Model, "peer_review"); err != nil {
-		return PeerReviewResult{
-			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
-			Mode: "deterministic_fallback", Notes: "Deterministic safety checks passed; AI reviewer skipped due to daily budget cap.",
-		}
-	}
-	base, err := url.Parse(rev.BaseURL)
-	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
-		return PeerReviewResult{
-			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
-			Mode: "deterministic_fallback", Notes: "Deterministic checks passed; invalid reviewer base URL.",
 		}
 	}
 
@@ -312,12 +336,37 @@ func (c *Client) PeerReviewChange(ctx context.Context, siteID *uint64, authorMod
 	)
 	taskPrompt := `Independently review this SEO change for Macwell Technologies. Reject if it invents unverified client claims, statistics, pricing, fake testimonials, breaks JSON, stuffs keywords unnaturally, or touches unsafe paths. Reply STRICTLY as single JSON object with keys {"verdict":"approved"|"rejected","reason":"short factual reason"}.`
 
-	res, statusLabel, callErr := c.callModelWithCreds(ctx, base.String(), rev.APIKey, rev.Model, taskPrompt, reviewInput)
-	c.recordUsage(ctx, siteID, rev.Model, "peer_review", statusLabel, res, callErr)
-	if callErr != nil {
+	var res CompletionResult
+	var statusLabel string
+	var callErr error
+	var usedModel string
+	var budgetBlocked bool
+	for _, cand := range candidates {
+		if err := c.checkDailyBudget(ctx, siteID, cand.model, "peer_review"); err != nil {
+			budgetBlocked = true
+			continue
+		}
+		base, err := url.Parse(cand.provider.BaseURL)
+		if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
+			continue
+		}
+		res, statusLabel, callErr = c.callModelWithCreds(ctx, base.String(), cand.provider.APIKey, cand.model, taskPrompt, reviewInput)
+		c.recordUsage(ctx, siteID, cand.model, "peer_review", statusLabel, res, callErr)
+		if callErr == nil {
+			usedModel = cand.model
+			break
+		}
+	}
+	if usedModel == "" {
+		note := "Deterministic safety checks passed; independent reviewer model temporarily unavailable (" + statusLabel + ")."
+		if budgetBlocked && statusLabel == "" {
+			note = "Deterministic safety checks passed; AI reviewer skipped due to daily budget cap."
+		} else if statusLabel == "" {
+			note = "Deterministic checks passed; invalid reviewer base URL."
+		}
 		return PeerReviewResult{
 			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
-			Mode: "deterministic_fallback", Notes: "Deterministic safety checks passed; independent reviewer model temporarily unavailable (" + statusLabel + ").",
+			Mode: "deterministic_fallback", Notes: note,
 		}
 	}
 
@@ -335,12 +384,12 @@ func (c *Client) PeerReviewChange(ctx context.Context, siteID *uint64, authorMod
 		// If reviewer didn't return valid JSON, inspect conservatively without falsely blocking safe deterministic diffs unless explicitly rejected.
 		if strings.Contains(strings.ToLower(cleaned), `"rejected"`) || strings.HasPrefix(strings.ToLower(cleaned), "reject") {
 			return PeerReviewResult{
-				Approved: false, Verdict: "rejected", ReviewerModel: rev.Model,
+				Approved: false, Verdict: "rejected", ReviewerModel: usedModel,
 				Mode: "cross_model_ai_review", Notes: cleaned,
 			}
 		}
 		return PeerReviewResult{
-			Approved: true, Verdict: "approved", ReviewerModel: rev.Model,
+			Approved: true, Verdict: "approved", ReviewerModel: usedModel,
 			Mode: "cross_model_ai_review", Notes: "Reviewer passed with summary: " + cleaned,
 		}
 	}
@@ -351,7 +400,7 @@ func (c *Client) PeerReviewChange(ctx context.Context, siteID *uint64, authorMod
 			reason = "Rejected by independent reviewer model."
 		}
 		return PeerReviewResult{
-			Approved: false, Verdict: "rejected", ReviewerModel: rev.Model,
+			Approved: false, Verdict: "rejected", ReviewerModel: usedModel,
 			Mode: "cross_model_ai_review", Notes: reason,
 		}
 	}
@@ -360,7 +409,7 @@ func (c *Client) PeerReviewChange(ctx context.Context, siteID *uint64, authorMod
 		notes = "Verified by independent peer-reviewer model."
 	}
 	return PeerReviewResult{
-		Approved: true, Verdict: "approved", ReviewerModel: rev.Model,
+		Approved: true, Verdict: "approved", ReviewerModel: usedModel,
 		Mode: "cross_model_ai_review", Notes: notes,
 	}
 }

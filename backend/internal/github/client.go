@@ -448,12 +448,17 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 	if checkErr == nil && out.TotalCount > 0 {
 		running := 0
 		failed := 0
+		cancelled := 0
 		for _, cr := range out.CheckRuns {
 			if cr.Status != "completed" {
 				running++
 				continue
 			}
-			if cr.Conclusion != "success" && cr.Conclusion != "neutral" && cr.Conclusion != "skipped" {
+			switch cr.Conclusion {
+			case "success", "neutral", "skipped":
+			case "cancelled":
+				cancelled++
+			default:
 				failed++
 			}
 		}
@@ -462,6 +467,9 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 		}
 		if running > 0 {
 			return CIStatusResult{Status: "running", TotalCount: out.TotalCount, Summary: fmt.Sprintf("%d check run(s) still running", running)}, nil
+		}
+		if cancelled > 0 {
+			return CIStatusResult{Status: "cancelled", TotalCount: out.TotalCount, Summary: fmt.Sprintf("%d/%d check run(s) cancelled", cancelled, out.TotalCount)}, nil
 		}
 		return CIStatusResult{Status: "success", TotalCount: out.TotalCount, Summary: fmt.Sprintf("All %d check run(s) passed", out.TotalCount)}, nil
 	}
@@ -479,12 +487,17 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 		if wfOut.TotalCount > 0 && len(wfOut.WorkflowRuns) > 0 {
 			running := 0
 			failed := 0
+			cancelled := 0
 			for _, wr := range wfOut.WorkflowRuns {
 				if wr.Status != "completed" {
 					running++
 					continue
 				}
-				if wr.Conclusion != "success" && wr.Conclusion != "neutral" && wr.Conclusion != "skipped" {
+				switch wr.Conclusion {
+				case "success", "neutral", "skipped":
+				case "cancelled":
+					cancelled++
+				default:
 					failed++
 				}
 			}
@@ -493,6 +506,9 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 			}
 			if running > 0 {
 				return CIStatusResult{Status: "running", TotalCount: len(wfOut.WorkflowRuns), Summary: fmt.Sprintf("%d workflow run(s) still running", running)}, nil
+			}
+			if cancelled > 0 {
+				return CIStatusResult{Status: "cancelled", TotalCount: len(wfOut.WorkflowRuns), Summary: fmt.Sprintf("%d/%d workflow run(s) cancelled", cancelled, len(wfOut.WorkflowRuns))}, nil
 			}
 			return CIStatusResult{Status: "success", TotalCount: len(wfOut.WorkflowRuns), Summary: fmt.Sprintf("All %d workflow run(s) passed", len(wfOut.WorkflowRuns))}, nil
 		}

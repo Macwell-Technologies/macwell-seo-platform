@@ -156,3 +156,56 @@ func TestMultiProviderFailoverAndIndependentPeerReview(t *testing.T) {
 		t.Fatalf("expected deterministic_guard rejection, got %+v", revGuard)
 	}
 }
+
+func TestPeerReviewFallsBackAcrossReviewerAndPoolModels(t *testing.T) {
+	store := &fakeLLMStore{}
+	var seenModels []string
+
+	reviewerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seenModels = append(seenModels, body.Model)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer reviewerSrv.Close()
+
+	secondarySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seenModels = append(seenModels, body.Model)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"content": `{"verdict":"approved","reason":"Verified via secondary pool"}`}}},
+			"usage":   map[string]any{"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+		})
+	}))
+	defer secondarySrv.Close()
+
+	cfg := config.Config{
+		LiteLLMBaseURL:          "http://unused.invalid",
+		LiteLLMAPIKey:           "author-key",
+		LiteLLMModel:            "gemini-2.5-flash",
+		LiteLLMTimeout:          5 * time.Second,
+		LiteLLMDailyTokenBudget: 10000,
+		LiteLLMDailyCostBudget:  5.0,
+		AIReviewerBaseURL:       reviewerSrv.URL,
+		AIReviewerAPIKey:        "rev-key",
+		AIReviewerModel:         "llama-3.3-70b-versatile",
+		AIReviewerFallbackModel: "llama-3.1-8b-instant",
+		AISecondaryBaseURL:      secondarySrv.URL,
+		AISecondaryAPIKey:       "sec-key",
+		AISecondaryModel:        "openrouter/free",
+	}
+	client := NewClient(cfg, store, nil)
+
+	rev := client.PeerReviewChange(context.Background(), nil, "gemini-2.5-flash", "meta_description", "https://macwelltechnologies.com/", `{"routes":{"/":{"description":"Custom software engineering"}}}`, "meta short")
+	if !rev.Approved || rev.ReviewerModel != "openrouter/free" || rev.Mode != "cross_model_ai_review" {
+		t.Fatalf("expected peer review failover to openrouter/free, got %+v seen=%v", rev, seenModels)
+	}
+	if len(seenModels) != 3 {
+		t.Fatalf("expected 3 models tried in order, got %v", seenModels)
+	}
+}

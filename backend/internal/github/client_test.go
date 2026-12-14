@@ -247,3 +247,36 @@ func TestGetCommitCIStatusFallsBackToActionsRunsOnFineGrainedPAT403(t *testing.T
 		t.Fatalf("unexpected GetPullRequestState: %+v err=%v", prState, err)
 	}
 }
+
+func TestGetCommitCIStatusDistinguishesCancelledWorkflowFromFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/check-runs"):
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+		case strings.Contains(r.URL.Path, "/actions/runs"):
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"workflow_runs": []map[string]string{
+					{"name": "Verify, Build & Deploy", "status": "completed", "conclusion": "cancelled"},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cl := NewClient(config.Config{
+		GitHubAPIBaseURL:  srv.URL,
+		WebsiteRepoOwner:  "savangajera7",
+		WebsiteRepoName:   "macwell",
+		WebsiteRepoBranch: "main",
+		WebsiteRepoToken:  "fine-grained-pat",
+	}, nil)
+
+	ci, err := cl.GetCommitCIStatus(context.Background(), "savangajera7", "macwell", "shacancelled")
+	if err != nil || ci.Status != "cancelled" {
+		t.Fatalf("expected cancelled CI status, got %+v err=%v", ci, err)
+	}
+}

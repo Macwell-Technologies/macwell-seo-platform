@@ -327,7 +327,9 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 	}
 	updated := 0
 	for _, ch := range changes {
-		if (ch.DeploymentStatus != "pending" && ch.DeploymentStatus != "merged_deploying") || ch.CommitSHA == "" {
+		needsCheck := ch.DeploymentStatus == "pending" || ch.DeploymentStatus == "merged_deploying" ||
+			(ch.DeploymentStatus == "attention_required" && ch.MergedCommitSHA != "" && ch.CIStatus == "failure")
+		if !needsCheck || ch.CommitSHA == "" {
 			continue
 		}
 
@@ -349,7 +351,7 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 				}
 			}
 		}
-		if ch.DeploymentStatus == "merged_deploying" && ch.MergedCommitSHA != "" {
+		if (ch.DeploymentStatus == "merged_deploying" || ch.DeploymentStatus == "attention_required") && ch.MergedCommitSHA != "" {
 			checkSHA = ch.MergedCommitSHA
 		}
 		ciRes, err := e.github.GetCommitCIStatus(ctx, ch.RepoOwner, ch.RepoName, checkSHA)
@@ -369,6 +371,49 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 		case "failure":
 			deployStatus = "attention_required"
 			notes += " | CI check failure requires review before merge/deploy"
+		case "cancelled":
+			// When rapid back-to-back PR merges cancel an intermediate main workflow run due to
+			// workflow concurrency (cancel-in-progress), verify whether the latest HEAD on baseBranch succeeded.
+			handledSuperseded := false
+			if ch.MergedCommitSHA != "" {
+				repoSt := e.github.InspectRepo(ctx, ch.RepoOwner, ch.RepoName, ch.BaseBranch)
+				if repoSt.HeadSHA != "" && !strings.EqualFold(repoSt.HeadSHA, ch.MergedCommitSHA) {
+					if headCI, headErr := e.github.GetCommitCIStatus(ctx, ch.RepoOwner, ch.RepoName, repoSt.HeadSHA); headErr == nil {
+						handledSuperseded = true
+						switch headCI.Status {
+						case "success":
+							snap := monitor.LivePageSnapshot{Healthy: true}
+							if e.monitor != nil {
+								snap = e.monitor.ProbeURL(ctx, site, site.BaseURL)
+								raw, _ := json.Marshal(snap)
+								afterJSON = string(raw)
+							}
+							ciRes.Status = "success"
+							shortHead := truncateRunes(repoSt.HeadSHA, 7)
+							if snap.Healthy {
+								deployStatus = "verified"
+								now := time.Now().UTC()
+								verifiedAt = &now
+								notes = fmt.Sprintf("CI=success (Superseded by passing %s CI %s) | Deployment verified (production) HTTP=%d", ch.BaseBranch, shortHead, snap.StatusCode)
+							} else {
+								deployStatus = "attention_required"
+								notes = fmt.Sprintf("CI=success (Superseded by %s %s) | Live post-deploy probe unhealthy: %s", ch.BaseBranch, shortHead, snap.CheckError)
+							}
+						case "pending", "running":
+							ciRes.Status = "running"
+							deployStatus = "merged_deploying"
+							notes = fmt.Sprintf("Workflow run superseded on merge; waiting for newer %s CI (%s)", ch.BaseBranch, truncateRunes(repoSt.HeadSHA, 7))
+						default:
+							deployStatus = "attention_required"
+							notes += fmt.Sprintf(" | Superseded workflow run; latest %s CI=%s", ch.BaseBranch, headCI.Status)
+						}
+					}
+				}
+			}
+			if !handledSuperseded {
+				deployStatus = "attention_required"
+				notes += " | Workflow run cancelled before completion"
+			}
 		case "success":
 			if ch.DeploymentStatus == "pending" && ch.PRNumber != nil && *ch.PRNumber > 0 &&
 				e.cfg.AutoPublishEnabled && acfg.AutoExecuteLowRisk && acfg.AutoMergeLowRiskPR {

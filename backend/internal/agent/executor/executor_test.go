@@ -327,3 +327,71 @@ func TestAutonomousPeerReviewedWebsitePRAndCIMerge(t *testing.T) {
 		t.Fatalf("expected live deployment verification after merge CI, n=%d ch=%+v err=%v", n2, store.changes[0], err)
 	}
 }
+
+func TestVerifyPendingChangesRecoversSupersededCancelledMainRun(t *testing.T) {
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell":
+			_ = json.NewEncoder(w).Encode(map[string]any{"private": false})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/git/ref/heads/main":
+			_ = json.NewEncoder(w).Encode(map[string]any{"object": map[string]string{"sha": "head_latest_ok"}})
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/check-runs"):
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/actions/runs":
+			headSHA := r.URL.Query().Get("head_sha")
+			if headSHA == "superseded_sha" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"total_count": 1,
+					"workflow_runs": []map[string]string{
+						{"name": "Verify, Build & Deploy", "status": "completed", "conclusion": "cancelled"},
+					},
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"workflow_runs": []map[string]string{
+					{"name": "Verify, Build & Deploy", "status": "completed", "conclusion": "success"},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ghSrv.Close()
+
+	cfg := config.Config{
+		WebsiteRepoOwner:  "savangajera7",
+		WebsiteRepoName:   "macwell",
+		WebsiteRepoBranch: "main",
+		WebsiteRepoToken:  "fine-grained-pat",
+		GitHubAPIBaseURL:  ghSrv.URL,
+	}
+	store := &fakeExecStore{
+		changes: []db.GitHubChangeRecord{
+			{
+				ID:               10,
+				SiteID:           1,
+				RepoOwner:        "savangajera7",
+				RepoName:         "macwell",
+				BaseBranch:       "main",
+				CommitSHA:        "branch_sha",
+				MergedCommitSHA:  "superseded_sha",
+				CIStatus:         "failure",
+				DeploymentStatus: "attention_required",
+			},
+		},
+	}
+	gh := github.NewClient(cfg, nil)
+	ex := New(cfg, store, gh, nil, nil)
+	site := db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com", BaseURL: "https://macwelltechnologies.com"}
+
+	updated, err := ex.VerifyPendingChanges(context.Background(), site)
+	if err != nil || updated != 1 {
+		t.Fatalf("expected VerifyPendingChanges to recover 1 superseded record, got updated=%d err=%v", updated, err)
+	}
+	if store.changes[0].CIStatus != "success" || store.changes[0].DeploymentStatus != "verified" {
+		t.Fatalf("expected CI=success and deploy=verified, got %+v", store.changes[0])
+	}
+}
