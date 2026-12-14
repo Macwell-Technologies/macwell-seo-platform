@@ -1,0 +1,313 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
+)
+
+var (
+	// ErrNotFound indicates the requested record does not exist.
+	ErrNotFound = errors.New("record not found")
+	// ErrConflict indicates a uniqueness violation such as duplicate email or domain.
+	ErrConflict = errors.New("record conflict")
+)
+
+// UserRecord represents a row in the users table.
+type UserRecord struct {
+	ID           uint64
+	Email        string
+	Name         string
+	PasswordHash string
+	Role         string
+	IsActive     bool
+	LastLoginAt  *time.Time
+	CreatedAt    time.Time
+}
+
+// SessionRecord stores a session lookup result joined with user fields.
+type SessionRecord struct {
+	ID        uint64
+	User      auth.AuthenticatedUser
+	ExpiresAt time.Time
+}
+
+// SiteRecord represents a monitored website property.
+type SiteRecord struct {
+	ID               uint64    `json:"id"`
+	Domain           string    `json:"domain"`
+	BaseURL          string    `json:"base_url"`
+	DisplayName      string    `json:"display_name"`
+	IsPrimary        bool      `json:"is_primary"`
+	CrawlDelayMS     uint32    `json:"crawl_delay_ms"`
+	MaxCrawlPages    uint32    `json:"max_crawl_pages"`
+	RespectRobotsTxt bool      `json:"respect_robots_txt"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+// OverviewMetrics holds genuine database counts without synthetic data.
+type OverviewMetrics struct {
+	SitesCount            int64 `json:"sites_count"`
+	ConnectedIntegrations int64 `json:"connected_integrations"`
+	CrawlRunsCount        int64 `json:"crawl_runs_count"`
+	OpenIssuesCount       int64 `json:"open_issues_count"`
+	KeywordsCount         int64 `json:"keywords_count"`
+	PendingProposalsCount int64 `json:"pending_proposals_count"`
+	AutoPublishEnabled    bool  `json:"auto_publish_enabled"`
+}
+
+// ActivityLogRecord represents an entry in activity_logs.
+type ActivityLogRecord struct {
+	ID          uint64    `json:"id"`
+	ActorUserID *uint64   `json:"actor_user_id,omitempty"`
+	SiteID      *uint64   `json:"site_id,omitempty"`
+	Action      string    `json:"action"`
+	EntityType  string    `json:"entity_type"`
+	EntityID    string    `json:"entity_id"`
+	IPAddress   string    `json:"ip_address"`
+	DetailsJSON string    `json:"details_json,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Store defines the persistence contract required by API handlers and services.
+type Store interface {
+	Ping(ctx context.Context) error
+	GetUserByEmail(ctx context.Context, email string) (UserRecord, error)
+	CreateUser(ctx context.Context, email, name, passwordHash, role string) (UserRecord, error)
+	CountUsers(ctx context.Context) (int64, error)
+	UpdateUserLastLogin(ctx context.Context, userID uint64, at time.Time) error
+	CreateSession(ctx context.Context, userID uint64, tokenHash, userAgent, ipAddr string, expiresAt time.Time) error
+	GetSessionByTokenHash(ctx context.Context, tokenHash string) (SessionRecord, error)
+	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
+	ListSites(ctx context.Context) ([]SiteRecord, error)
+	CreateSite(ctx context.Context, domain, baseURL, displayName string, isPrimary bool, createdBy uint64) (SiteRecord, error)
+	GetOverviewMetrics(ctx context.Context) (OverviewMetrics, error)
+	InsertActivityLog(ctx context.Context, actorUserID, siteID *uint64, action, entityType, entityID, ipAddr, detailsJSON string) error
+	ListActivityLogs(ctx context.Context, limit int) ([]ActivityLogRecord, error)
+}
+
+// MySQLStore implements Store against MySQL 8.0 / MariaDB.
+type MySQLStore struct {
+	db *sql.DB
+}
+
+// NewMySQLStore creates a Store backed by the provided *sql.DB pool.
+func NewMySQLStore(db *sql.DB) *MySQLStore {
+	return &MySQLStore{db: db}
+}
+
+func (s *MySQLStore) Ping(ctx context.Context) error {
+	return s.db.PingContext(ctx)
+}
+
+func (s *MySQLStore) GetUserByEmail(ctx context.Context, email string) (UserRecord, error) {
+	const q = `SELECT id, email, name, password_hash, role, is_active, last_login_at, created_at FROM users WHERE email = ? LIMIT 1`
+	var u UserRecord
+	var lastLogin sql.NullTime
+	err := s.db.QueryRowContext(ctx, q, email).Scan(
+		&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &lastLogin, &u.CreatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return UserRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return UserRecord{}, fmt.Errorf("query user by email: %w", err)
+	}
+	if lastLogin.Valid {
+		t := lastLogin.Time
+		u.LastLoginAt = &t
+	}
+	return u, nil
+}
+
+func (s *MySQLStore) CreateUser(ctx context.Context, email, name, passwordHash, role string) (UserRecord, error) {
+	const q = `INSERT INTO users (email, name, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)`
+	res, err := s.db.ExecContext(ctx, q, email, name, passwordHash, role)
+	if err != nil {
+		return UserRecord{}, fmt.Errorf("insert user: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return UserRecord{}, fmt.Errorf("last insert id: %w", err)
+	}
+	if id <= 0 {
+		return UserRecord{}, fmt.Errorf("invalid inserted user id: %d", id)
+	}
+	return UserRecord{
+		ID:           uint64(id), // #nosec G115 -- guarded id > 0 above
+		Email:        email,
+		Name:         name,
+		PasswordHash: passwordHash,
+		Role:         role,
+		IsActive:     true,
+		CreatedAt:    time.Now().UTC(),
+	}, nil
+}
+
+func (s *MySQLStore) CountUsers(ctx context.Context) (int64, error) {
+	var count int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count users: %w", err)
+	}
+	return count, nil
+}
+
+func (s *MySQLStore) UpdateUserLastLogin(ctx context.Context, userID uint64, at time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, at.UTC(), userID); err != nil {
+		return fmt.Errorf("update last login: %w", err)
+	}
+	return nil
+}
+
+func (s *MySQLStore) CreateSession(ctx context.Context, userID uint64, tokenHash, userAgent, ipAddr string, expiresAt time.Time) error {
+	const q = `INSERT INTO user_sessions (user_id, token_hash, user_agent, ip_address, expires_at) VALUES (?, ?, ?, ?, ?)`
+	if _, err := s.db.ExecContext(ctx, q, userID, tokenHash, userAgent, ipAddr, expiresAt.UTC()); err != nil {
+		return fmt.Errorf("insert session: %w", err)
+	}
+	return nil
+}
+
+func (s *MySQLStore) GetSessionByTokenHash(ctx context.Context, tokenHash string) (SessionRecord, error) {
+	const q = `
+		SELECT s.id, u.id, u.email, u.name, u.role, s.expires_at
+		FROM user_sessions s
+		INNER JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ? AND u.is_active = 1 AND s.expires_at > UTC_TIMESTAMP(6)
+		LIMIT 1`
+	var rec SessionRecord
+	err := s.db.QueryRowContext(ctx, q, tokenHash).Scan(
+		&rec.ID, &rec.User.ID, &rec.User.Email, &rec.User.Name, &rec.User.Role, &rec.ExpiresAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SessionRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return SessionRecord{}, fmt.Errorf("query session: %w", err)
+	}
+	return rec, nil
+}
+
+func (s *MySQLStore) DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE token_hash = ?`, tokenHash); err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
+
+func (s *MySQLStore) ListSites(ctx context.Context) ([]SiteRecord, error) {
+	const q = `SELECT id, domain, base_url, display_name, is_primary, crawl_delay_ms, max_crawl_pages, respect_robots_txt, created_at FROM sites ORDER BY is_primary DESC, id ASC`
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("list sites: %w", err)
+	}
+	defer rows.Close()
+
+	sites := []SiteRecord{}
+	for rows.Next() {
+		var item SiteRecord
+		if err := rows.Scan(
+			&item.ID, &item.Domain, &item.BaseURL, &item.DisplayName, &item.IsPrimary,
+			&item.CrawlDelayMS, &item.MaxCrawlPages, &item.RespectRobotsTxt, &item.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan site: %w", err)
+		}
+		sites = append(sites, item)
+	}
+	return sites, rows.Err()
+}
+
+func (s *MySQLStore) CreateSite(ctx context.Context, domain, baseURL, displayName string, isPrimary bool, createdBy uint64) (SiteRecord, error) {
+	const q = `INSERT INTO sites (domain, base_url, display_name, is_primary, created_by) VALUES (?, ?, ?, ?, ?)`
+	res, err := s.db.ExecContext(ctx, q, domain, baseURL, displayName, isPrimary, createdBy)
+	if err != nil {
+		return SiteRecord{}, fmt.Errorf("insert site: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return SiteRecord{}, fmt.Errorf("site insert id: %w", err)
+	}
+	if id <= 0 {
+		return SiteRecord{}, fmt.Errorf("invalid inserted site id: %d", id)
+	}
+	return SiteRecord{
+		ID:               uint64(id), // #nosec G115 -- guarded id > 0 above
+		Domain:           domain,
+		BaseURL:          baseURL,
+		DisplayName:      displayName,
+		IsPrimary:        isPrimary,
+		CrawlDelayMS:     500,
+		MaxCrawlPages:    500,
+		RespectRobotsTxt: true,
+		CreatedAt:        time.Now().UTC(),
+	}, nil
+}
+
+func (s *MySQLStore) GetOverviewMetrics(ctx context.Context) (OverviewMetrics, error) {
+	const q = `
+		SELECT
+			(SELECT COUNT(*) FROM sites),
+			(SELECT COUNT(*) FROM oauth_connections WHERE status = 'connected'),
+			(SELECT COUNT(*) FROM crawl_runs),
+			(SELECT COUNT(*) FROM seo_issues WHERE status = 'open'),
+			(SELECT COUNT(*) FROM keywords),
+			(SELECT COUNT(*) FROM optimization_proposals WHERE status IN ('draft', 'pending_approval'))`
+	var m OverviewMetrics
+	if err := s.db.QueryRowContext(ctx, q).Scan(
+		&m.SitesCount, &m.ConnectedIntegrations, &m.CrawlRunsCount,
+		&m.OpenIssuesCount, &m.KeywordsCount, &m.PendingProposalsCount,
+	); err != nil {
+		return OverviewMetrics{}, fmt.Errorf("overview counts: %w", err)
+	}
+	return m, nil
+}
+
+func (s *MySQLStore) InsertActivityLog(ctx context.Context, actorUserID, siteID *uint64, action, entityType, entityID, ipAddr, detailsJSON string) error {
+	var details any
+	if detailsJSON != "" {
+		details = detailsJSON
+	}
+	const q = `INSERT INTO activity_logs (actor_user_id, site_id, action, entity_type, entity_id, ip_address, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)`
+	if _, err := s.db.ExecContext(ctx, q, actorUserID, siteID, action, entityType, entityID, ipAddr, details); err != nil {
+		return fmt.Errorf("insert activity log: %w", err)
+	}
+	return nil
+}
+
+func (s *MySQLStore) ListActivityLogs(ctx context.Context, limit int) ([]ActivityLogRecord, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	const q = `SELECT id, actor_user_id, site_id, action, entity_type, entity_id, ip_address, COALESCE(CAST(details_json AS CHAR), ''), created_at FROM activity_logs ORDER BY id DESC LIMIT ?`
+	rows, err := s.db.QueryContext(ctx, q, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list activity logs: %w", err)
+	}
+	defer rows.Close()
+
+	logs := []ActivityLogRecord{}
+	for rows.Next() {
+		var rec ActivityLogRecord
+		var actor sql.Null[uint64]
+		var site sql.Null[uint64]
+		if err := rows.Scan(
+			&rec.ID, &actor, &site, &rec.Action, &rec.EntityType, &rec.EntityID,
+			&rec.IPAddress, &rec.DetailsJSON, &rec.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan activity log: %w", err)
+		}
+		if actor.Valid {
+			v := actor.V
+			rec.ActorUserID = &v
+		}
+		if site.Valid {
+			v := site.V
+			rec.SiteID = &v
+		}
+		logs = append(logs, rec)
+	}
+	return logs, rows.Err()
+}

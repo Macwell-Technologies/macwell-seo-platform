@@ -1,0 +1,224 @@
+openapi: 3.1.0
+info:
+  title: Macwell SEO Platform API
+  version: 0.2.0
+  description: >
+    REST API for Macwell SEO Platform — Phase 2 Foundation covering authentication,
+    health probes, site registry, overview metrics, and activity audit logs.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:8086
+    description: Local development backend
+  - url: https://seo.macwelltechnologies.com
+    description: Production dashboard origin
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      tags: [Health]
+      responses:
+        "200":
+          description: Backend process is running
+  /readyz:
+    get:
+      summary: Readiness probe including MySQL connectivity
+      tags: [Health]
+      responses:
+        "200":
+          description: Backend and database ready
+        "503":
+          description: Database unavailable
+  /api/v1/health:
+    get:
+      summary: Service health metadata
+      tags: [Health]
+      responses:
+        "200":
+          description: Health summary
+  /api/v1/openapi.yaml:
+    get:
+      summary: OpenAPI 3.1 YAML specification
+      tags: [Documentation]
+      responses:
+        "200":
+          description: OpenAPI YAML document
+  /api/v1/openapi.json:
+    get:
+      summary: OpenAPI 3.1 JSON specification
+      tags: [Documentation]
+      responses:
+        "200":
+          description: OpenAPI JSON document
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate user and issue HttpOnly session cookie
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated user session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          description: Validation error
+        "401":
+          description: Invalid credentials
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke current session cookie
+      tags: [Authentication]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Session terminated
+  /api/v1/auth/me:
+    get:
+      summary: Get currently authenticated user
+      tags: [Authentication]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Authenticated user details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          description: Unauthenticated
+  /api/v1/overview:
+    get:
+      summary: Fetch real platform overview metrics (zero synthetic data)
+      tags: [Dashboard]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Genuine DB-backed overview counts and integration flags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverviewResponse"
+        "401":
+          description: Unauthenticated
+  /api/v1/sites:
+    get:
+      summary: List monitored website properties
+      tags: [Sites]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Array of monitored sites
+    post:
+      summary: Register a monitored website property (admin/editor)
+      tags: [Sites]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSiteRequest"
+      responses:
+        "201":
+          description: Created site record
+        "400":
+          description: Validation error
+        "403":
+          description: Insufficient role
+  /api/v1/activity-logs:
+    get:
+      summary: List recent audit and platform activity logs
+      tags: [Audit]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Recent activity log records
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: macwell_seo_session
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 10
+    CreateSiteRequest:
+      type: object
+      required: [domain, base_url, display_name]
+      properties:
+        domain:
+          type: string
+        base_url:
+          type: string
+          format: uri
+        display_name:
+          type: string
+        is_primary:
+          type: boolean
+    UserResponse:
+      type: object
+      properties:
+        user:
+          type: object
+          properties:
+            id:
+              type: integer
+            email:
+              type: string
+            name:
+              type: string
+            role:
+              type: string
+              enum: [admin, editor, viewer]
+    OverviewResponse:
+      type: object
+      properties:
+        sites_count:
+          type: integer
+        connected_integrations:
+          type: integer
+        crawl_runs_count:
+          type: integer
+        open_issues_count:
+          type: integer
+        keywords_count:
+          type: integer
+        pending_proposals_count:
+          type: integer
+        auto_publish_enabled:
+          type: boolean
+        target_site_domain:
+          type: string
+        target_site_url:
+          type: string
+        integrations_status:
+          type: object

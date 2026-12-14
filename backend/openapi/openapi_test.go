@@ -1,0 +1,30 @@
+package openapi
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestEmbeddedOpenAPISpecValid(t *testing.T) {
+	rawJSON, err := SpecJSON()
+	if err != nil {
+		t.Fatalf("SpecJSON failed: %v", err)
+	}
+
+	var doc map[string]any
+	if err := json.Unmarshal(rawJSON, &doc); err != nil {
+		t.Fatalf("SpecJSON invalid json: %v", err)
+	}
+	if doc["openapi"] != "3.1.0" {
+		t.Fatalf("expected OpenAPI 3.1.0, got %v", doc["openapi"])
+	}
+	paths, ok := doc["paths"].(map[string]any)
+	if !ok || len(paths) < 8 {
+		t.Fatalf("expected paths map in OpenAPI spec, got %v", doc["paths"])
+	}
+	for _, requiredPath := range []string{"/healthz", "/readyz", "/api/v1/auth/login", "/api/v1/overview", "/api/v1/sites"} {
+		if _, exists := paths[requiredPath]; !exists {
+			t.Fatalf("missing path %s in OpenAPI spec", requiredPath)
+		}
+	}
+}

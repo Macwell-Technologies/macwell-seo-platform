@@ -1,0 +1,9 @@
+.env
+.env.*
+bin/
+dist/
+*.test
+*.out
+coverage.txt
+tmp/
+.git/
