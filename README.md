@@ -2,7 +2,7 @@
 
 Open-source SEO automation, technical audit, Search Console intelligence, and safe website optimization platform built by [Macwell Technologies](https://macwelltechnologies.com) for `https://macwelltechnologies.com`.
 
-> **Current Phase:** Phase 2 — Foundation (Core Go REST API, MySQL 8.0 migrations, Next.js JavaScript dashboard shell, Dockerfiles, Nginx template, and CI pipelines).
+> **Current Phase:** Phase 3 — Google Integrations (Search Console OAuth, incremental Search Analytics, Sitemaps, URL Inspection, optional GA4 & Business Profile).
 
 ## Overview
 
@@ -21,8 +21,12 @@ Core principles:
   - MySQL 8.0.46 compatible schema and embedded `golang-migrate` runner targeting a dedicated `macwell_seo` database.
   - Responsive Next.js (JavaScript) + Tailwind CSS + Framer Motion admin dashboard with login, navigation shell, and genuine empty-state overview.
   - Isolated Dockerfiles, Docker Compose blueprint, unenabled Nginx reverse proxy config, database backup/restore scripts, and GitHub Actions CI/security pipelines.
+- **Phase 3 (Implemented):**
+  - Google OAuth 2.0 + PKCE flow with AES-256-GCM encrypted token storage, refresh, and revocation (`backend/internal/google`).
+  - Google Search Console property discovery, incremental Search Analytics sync, sitemap monitoring/submission, and quota-guarded URL Inspection.
+  - Optional GA4 organic landing page telemetry and capability-gated Google Business Profile support.
+  - Dashboard views for `/integrations`, `/search-console`, `/rankings`, and `/analytics`.
 - **Upcoming Phases:**
-  - **Phase 3:** Google Search Console OAuth, Search Analytics, Sitemaps, URL Inspection, optional GA4 & Business Profile.
   - **Phase 4:** Polite SSRF-safe Go crawler, deterministic technical audits, keyword intelligence, PageSpeed Insights v5 audits.
   - **Phase 5:** Optional LiteLLM optimization assistant, content planner, GitOps PR / signed override publisher, internal linking, JSON-LD validator, ethical backlink outreach tracker.
   - **Phase 6:** Complete 17-page dashboard and configurable daily/weekly/monthly automation scheduler.
@@ -124,7 +128,7 @@ See [docs/database.md](docs/database.md) and [docs/deployment.md](docs/deploymen
 
 - [x] Phase 1: Inspection, Baseline SEO Audit & Architecture Plan
 - [x] Phase 2: Go + Next.js Foundation, MySQL Migrations, Docker & CI
-- [ ] Phase 3: Google Search Console, GA4, PSI & GBP Integrations
+- [x] Phase 3: Google Search Console, GA4, PSI & GBP Integrations
 - [ ] Phase 4: Technical SEO Crawler, Auditor & Keyword Intelligence
 - [ ] Phase 5: LiteLLM Optimizer, Content Planner, Internal Linking & Backlink Manager
 - [ ] Phase 6: Full 17-Page Dashboard & Automated Schedules

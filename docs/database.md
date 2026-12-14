@@ -17,6 +17,10 @@
   - Keywords & Content: `keyword_clusters`, `keywords`, `keyword_snapshots`, `service_pillars`, `content_briefs`, `content_calendar_items`, `optimization_proposals`, `content_revisions`
   - Internal Links, Backlinks & Jobs: `internal_link_suggestions`, `backlink_opportunities`, `outreach_activities`, `backlink_records`, `job_schedules`, `job_runs`, `seo_reports`
   - Seeds Macwell Technologies' real service categories (`service_pillars`).
+- `000003_google_sync_and_quotas`:
+  - `oauth_states`: Single-use PKCE/CSRF OAuth state tokens.
+  - `sync_cursors`: Incremental synchronization cursor per site/provider.
+  - `api_quota_usage`: Daily request and token consumption tracking for quota compliance.
 
 ## Running Migrations
 
