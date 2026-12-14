@@ -30,7 +30,14 @@ curl -fsS "http://127.0.0.1:${BACKEND_PORT}/readyz" && echo
 curl -fsS "http://127.0.0.1:${BACKEND_PORT}/api/v1/health" && echo
 
 echo "=== 3. Frontend Login Route Check ==="
-HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${FRONTEND_PORT}/login")"
+HTTP_CODE="000"
+for i in $(seq 1 20); do
+  HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${FRONTEND_PORT}/login" 2>/dev/null || echo '000')"
+  if [ "${HTTP_CODE}" = "200" ]; then
+    break
+  fi
+  sleep 2
+done
 echo "Frontend /login HTTP status: ${HTTP_CODE}"
 if [ "${HTTP_CODE}" != "200" ]; then
   echo "ERROR: Frontend did not return HTTP 200 on /login"
@@ -38,7 +45,7 @@ if [ "${HTTP_CODE}" != "200" ]; then
 fi
 
 echo "=== 4. Migration Version & Seeded Tables Check ==="
-docker compose "${ENV_FILE_ARGS[@]}" -p macwell-seo -f deploy/docker-compose.yml run --rm backend /app/migrate version || true
+docker compose "${ENV_FILE_ARGS[@]}" -p macwell-seo -f deploy/docker-compose.yml run --rm -T backend /app/migrate version < /dev/null || true
 
 echo "=== 5. Public HTTPS Check (if Nginx/TLS already configured) ==="
 if getent ahosts "${DOMAIN}" >/dev/null 2>&1; then
