@@ -1,13 +1,19 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AnalyticsClient } from "@/components/AnalyticsClient";
+import { CompetitorsClient } from "@/components/CompetitorsClient";
 import { DashboardShell } from "@/components/DashboardShell";
 import { EmptyState } from "@/components/EmptyState";
 import { IntegrationsClient } from "@/components/IntegrationsClient";
+import { KeywordsClient } from "@/components/KeywordsClient";
 import { LoginForm } from "@/components/LoginForm";
+import { OpportunitiesClient } from "@/components/OpportunitiesClient";
 import { OverviewClient } from "@/components/OverviewClient";
+import { PerformanceClient } from "@/components/PerformanceClient";
 import { RankingsClient } from "@/components/RankingsClient";
 import { SearchConsoleClient } from "@/components/SearchConsoleClient";
+import { TechnicalAuditClient } from "@/components/TechnicalAuditClient";
+import { WebsiteHealthClient } from "@/components/WebsiteHealthClient";
 import { ALL_NAV_ITEMS } from "@/lib/navigation";
 
 const mockPush = vi.fn();
@@ -111,5 +117,52 @@ describe("Dashboard components", () => {
 
     render(<AnalyticsClient connected={false} pages={[]} />);
     expect(screen.getByText("Optional GA4 integration is not connected")).toBeInTheDocument();
+  });
+
+  it("renders Phase 4 WebsiteHealth, TechnicalAudit, Keywords, Opportunities, and Competitors empty states truthfully", () => {
+    render(<WebsiteHealthClient siteID={1} initialHealth={null} />);
+    expect(screen.getByText("No technical health baseline recorded yet")).toBeInTheDocument();
+
+    render(<TechnicalAuditClient siteID={1} initialCrawls={[]} initialFindings={[]} />);
+    expect(screen.getByText("No crawls executed yet")).toBeInTheDocument();
+
+    render(<KeywordsClient siteID={1} gscConnected={false} initialOpportunities={[]} />);
+    expect(screen.getByText("Connect Google Search Console to analyze real search demand")).toBeInTheDocument();
+
+    render(<OpportunitiesClient siteID={1} initialOpportunities={[]} />);
+    expect(screen.getByText("No prioritized SEO opportunities computed yet")).toBeInTheDocument();
+
+    render(<CompetitorsClient siteID={1} initialCompetitors={[]} />);
+    expect(screen.getByText("No competitor pages analyzed yet")).toBeInTheDocument();
+  });
+
+  it("renders PerformanceClient missing-key notice and strictly separates Lighthouse lab vs unavailable CrUX field data", () => {
+    render(<PerformanceClient siteID={1} psiConfigured={false} initialAudits={[]} />);
+    expect(screen.getByText("PageSpeed Insights API Key Setup Required")).toBeInTheDocument();
+
+    render(
+      <PerformanceClient
+        siteID={1}
+        psiConfigured={true}
+        initialAudits={[
+          {
+            id: 1,
+            page_url: "https://macwelltechnologies.com/",
+            strategy: "mobile",
+            status: "completed",
+            performance_score: 86,
+            accessibility_score: 94,
+            best_practices_score: 92,
+            seo_score: 98,
+            lab_lcp_ms: 2100,
+            lab_cls: 0.02,
+            field_available: false,
+            audited_at: "2026-12-14T10:00:00Z",
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText("Lighthouse Lab Measurements (Diagnostic)")).toBeInTheDocument();
+    expect(screen.getByText(/Unavailable: Chrome User Experience Report field telemetry/)).toBeInTheDocument();
   });
 });

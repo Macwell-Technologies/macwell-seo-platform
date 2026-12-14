@@ -128,7 +128,7 @@ export function DashboardShell({ user, targetDomain = "macwelltechnologies.com",
         </div>
         <SidebarLinks pathname={pathname} />
         <div className="border-t border-slate-200 p-4 text-xs text-slate-500">
-          <p className="font-medium text-slate-700">Phase 2 Foundation</p>
+          <p className="font-medium text-slate-700">Phase 4 Intelligence Engine</p>
           <p className="mt-0.5">Manual Approval Mode Active</p>
         </div>
       </aside>

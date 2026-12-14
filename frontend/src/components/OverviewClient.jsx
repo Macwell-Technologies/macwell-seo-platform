@@ -13,7 +13,7 @@ const INTEGRATION_LABELS = [
   { key: "google_search_console", label: "Google Search Console", phase: "Phase 3" },
   { key: "google_analytics_4", label: "Google Analytics 4 (Optional)", phase: "Phase 3" },
   { key: "google_business", label: "Google Business Profile (Gated)", phase: "Phase 3" },
-  { key: "pagespeed_insights", label: "PageSpeed Insights v5", phase: "Phase 3" },
+  { key: "pagespeed_insights", label: "PageSpeed Insights v5", phase: "Phase 4" },
   { key: "litellm", label: "LiteLLM Optimizer (Optional)", phase: "Phase 5" },
 ];
 
@@ -143,6 +143,12 @@ export function OverviewClient({ initialData, initialError = "" }) {
                 >
                   <Globe className="h-4 w-4" aria-hidden="true" />
                   <span>Manage Site Registry</span>
+                </Link>
+                <Link
+                  href="/technical-audit"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <span>Technical SEO Audit</span>
                 </Link>
                 <Link
                   href="/activity-logs"
