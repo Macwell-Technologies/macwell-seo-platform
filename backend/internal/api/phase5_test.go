@@ -82,6 +82,15 @@ func (m *memoryStore) UpdateAgentConfig(ctx context.Context, siteID uint64, patc
 	if patch.RequirePRForChanges != nil {
 		rec.RequirePRForChanges = *patch.RequirePRForChanges
 	}
+	if patch.AutoMergeLowRiskPR != nil {
+		rec.AutoMergeLowRiskPR = *patch.AutoMergeLowRiskPR
+	}
+	if patch.RequirePeerReview != nil {
+		rec.RequirePeerReview = *patch.RequirePeerReview
+	}
+	if patch.AutoDiscoverCompetitors != nil {
+		rec.AutoDiscoverCompetitors = *patch.AutoDiscoverCompetitors
+	}
 	rec.UpdatedBy = &updatedBy
 	rec.UpdatedAt = time.Now().UTC()
 	m.agentConfigs[siteID] = rec
@@ -414,6 +423,9 @@ func (m *memoryStore) CreateGitHubChange(ctx context.Context, in db.GitHubChange
 func (m *memoryStore) UpdateGitHubChangeVerification(ctx context.Context, id uint64, ciStatus, deployStatus, notes, afterSnapshotJSON string, verifiedAt *time.Time) error {
 	return nil
 }
+func (m *memoryStore) UpdateGitHubChangeMerged(ctx context.Context, id uint64, mergedSHA, deployStatus, notes string) error {
+	return nil
+}
 func (m *memoryStore) ListGitHubChanges(ctx context.Context, siteID uint64, limit int) ([]db.GitHubChangeRecord, error) {
 	return m.agentChanges, nil
 }
@@ -457,6 +469,11 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 	cfg.WebsiteRepoName = "macwell"
 	cfg.WebsiteRepoToken = "ghp_websitesecret_do_not_expose"
 	cfg.LiteLLMAPIKey = "sk-litellm-supersecret"
+	cfg.LiteLLMBaseURL = "https://api.groq.com/openai/v1"
+	cfg.LiteLLMModel = "llama-3.3-70b-versatile"
+	cfg.AIReviewerBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+	cfg.AIReviewerAPIKey = "AIzaReviewerSuperSecret"
+	cfg.AIReviewerModel = "gemini-2.5-flash"
 	cfg.GitHubOwner = "Macwell-Technologies"
 	cfg.GitHubRepo = "macwell-seo-platform"
 	cfg.GitHubBaseBranch = "main"
@@ -484,7 +501,7 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s failed: %d body=%s", ep, rec.Code, rec.Body.String())
 		}
-		if strings.Contains(rec.Body.String(), cfg.GitHubToken) || strings.Contains(rec.Body.String(), cfg.WebsiteRepoToken) || strings.Contains(rec.Body.String(), cfg.LiteLLMAPIKey) {
+		if strings.Contains(rec.Body.String(), cfg.GitHubToken) || strings.Contains(rec.Body.String(), cfg.WebsiteRepoToken) || strings.Contains(rec.Body.String(), cfg.LiteLLMAPIKey) || strings.Contains(rec.Body.String(), cfg.AIReviewerAPIKey) {
 			t.Fatalf("credential leaked in %s response!", ep)
 		}
 	}
@@ -538,5 +555,34 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 	_ = json.Unmarshal(recT.Body.Bytes(), &tResp)
 	if tResp["created"] != true {
 		t.Fatalf("expected created=true, got %+v", tResp)
+	}
+
+	// 5. Admin updates full autonomy toggles (peer review, auto-merge, auto-discover competitors)
+	reqCfg := httptest.NewRequest(http.MethodPatch, "/api/v1/agent/config?site_id=1", bytes.NewBufferString(`{"require_peer_review":true,"auto_merge_low_risk_pr":true,"auto_discover_competitors":true}`))
+	reqCfg.Header.Set("Content-Type", "application/json")
+	reqCfg.AddCookie(adminCookie)
+	recCfg := httptest.NewRecorder()
+	handler.ServeHTTP(recCfg, reqCfg)
+	if recCfg.Code != http.StatusOK {
+		t.Fatalf("PATCH /api/v1/agent/config failed: %d body=%s", recCfg.Code, recCfg.Body.String())
+	}
+	var cfgResp struct {
+		Config db.AgentConfigRecord `json:"config"`
+	}
+	if err := json.Unmarshal(recCfg.Body.Bytes(), &cfgResp); err != nil {
+		t.Fatalf("unmarshal config response failed: %v", err)
+	}
+	if !cfgResp.Config.RequirePeerReview || !cfgResp.Config.AutoMergeLowRiskPR || !cfgResp.Config.AutoDiscoverCompetitors {
+		t.Fatalf("expected autonomy flags enabled, got %+v", cfgResp.Config)
+	}
+
+	// 6. RBAC: Viewer cannot call POST /api/v1/competitors/discover
+	reqDiscV := httptest.NewRequest(http.MethodPost, "/api/v1/competitors/discover", bytes.NewBufferString(`{"site_id":1}`))
+	reqDiscV.Header.Set("Content-Type", "application/json")
+	reqDiscV.AddCookie(viewerCookie)
+	recDiscV := httptest.NewRecorder()
+	handler.ServeHTTP(recDiscV, reqDiscV)
+	if recDiscV.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for viewer POST /competitors/discover, got %d", recDiscV.Code)
 	}
 }

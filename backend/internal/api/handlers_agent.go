@@ -86,20 +86,22 @@ func (s *Server) handleAgentStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"site_id":             siteID,
-		"agent_enabled_env":   s.cfg.AgentEnabled,
-		"auto_publish_global": s.cfg.AutoPublishEnabled,
-		"timezone":            s.cfg.AgentTimezone,
-		"worker_heartbeat":    heartbeat,
-		"system_metrics":      sys,
-		"agent_config":        acfg,
-		"next_scheduled_job":  nextScheduled,
-		"last_execution":      lastSuccessExec,
-		"scheduled_jobs":      len(jobs),
-		"pending_approvals":   pendingApprovals,
-		"queue_counts":        queueCounts,
-		"github_configured":   s.cfg.GitHubConfigured(),
-		"litellm_configured":  s.cfg.LiteLLMConfigured(),
+		"site_id":                siteID,
+		"agent_enabled_env":      s.cfg.AgentEnabled,
+		"auto_publish_global":    s.cfg.AutoPublishEnabled,
+		"timezone":               s.cfg.AgentTimezone,
+		"worker_heartbeat":       heartbeat,
+		"system_metrics":         sys,
+		"agent_config":           acfg,
+		"next_scheduled_job":     nextScheduled,
+		"last_execution":         lastSuccessExec,
+		"scheduled_jobs":         len(jobs),
+		"pending_approvals":      pendingApprovals,
+		"queue_counts":           queueCounts,
+		"github_configured":      s.cfg.GitHubConfigured(),
+		"litellm_configured":     s.cfg.LiteLLMConfigured(),
+		"ai_reviewer_configured": s.agent != nil && s.agent.LLM != nil && s.agent.LLM.HasIndependentReviewer(),
+		"ai_providers":           s.agent.LLM.ProvidersSummary(),
 	})
 }
 

@@ -2,23 +2,44 @@ package intelligence
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crawler"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 )
 
 type fakeIntelStore struct {
 	db.Store
-	issues     []db.SEOFindingRecord
-	kwOpps     []db.KeywordOpportunityRecord
-	psi        []db.PageSpeedAuditRecord
-	savedOpps  []db.SEOOpportunityInput
-	pillars    []db.ServicePillarRecord
-	competitor []db.CompetitorSnapshotRecord
+	issues       []db.SEOFindingRecord
+	kwOpps       []db.KeywordOpportunityRecord
+	psi          []db.PageSpeedAuditRecord
+	savedOpps    []db.SEOOpportunityInput
+	pillars      []db.ServicePillarRecord
+	crawledPages []db.CrawledPageRecord
+	competitor   []db.CompetitorSnapshotRecord
+}
+
+func (f *fakeIntelStore) ListCompetitorSnapshots(ctx context.Context, siteID uint64, limit int) ([]db.CompetitorSnapshotRecord, error) {
+	return f.competitor, nil
+}
+
+func (f *fakeIntelStore) ListCrawledPages(ctx context.Context, crawlRunID uint64, search, indexable string, limit, offset int) ([]db.CrawledPageRecord, int64, error) {
+	return f.crawledPages, int64(len(f.crawledPages)), nil
+}
+
+func (f *fakeIntelStore) RecordLLMUsage(ctx context.Context, in db.LLMUsageInput) error {
+	return nil
+}
+
+func (f *fakeIntelStore) GetDailyLLMUsageSummary(ctx context.Context, usageDate time.Time) (db.LLMUsageSummary, error) {
+	return db.LLMUsageSummary{UsageDate: usageDate.UTC().Format("2006-01-02")}, nil
 }
 
 func (f *fakeIntelStore) ListSEOFindings(ctx context.Context, filter db.SEOFindingFilter) ([]db.SEOFindingRecord, int64, error) {
@@ -136,5 +157,35 @@ func TestUnifiedPrioritizationAndCompetitorAnalysis(t *testing.T) {
 	}
 	if !strings.Contains(snap.MatchedPillarsJSON, "CRM Development") {
 		t.Fatalf("expected matched pillars JSON to include CRM Development, got %s", snap.MatchedPillarsJSON)
+	}
+
+	// Competitor coverage gap should materialize cleanly during RefreshSiteOpportunities.
+	store.crawledPages = []db.CrawledPageRecord{
+		{URL: "https://macwelltechnologies.com/", Title: "Home", MetaDescription: "Short", WordCount: 120},
+	}
+	refGap, err := engTest.RefreshSiteOpportunities(context.Background(), 1)
+	if err != nil || refGap.CompetitorGapInput == 0 {
+		t.Fatalf("expected competitor gap opportunity, got %+v err=%v", refGap, err)
+	}
+
+	// Ensure LLM client can suggest candidates and verified competitors populate snapshots.
+	aiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"content": `["https://127.0.0.1/blocked"]`}}},
+			"usage":   map[string]any{"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+		})
+	}))
+	defer aiSrv.Close()
+
+	llmCfg := config.Config{
+		LiteLLMBaseURL:          aiSrv.URL,
+		LiteLLMAPIKey:           "k",
+		LiteLLMModel:            "m",
+		LiteLLMDailyTokenBudget: 1000,
+		LiteLLMDailyCostBudget:  1.0,
+	}
+	discRes, err := engTest.DiscoverAndAnalyzeCompetitors(context.Background(), db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com", BaseURL: "https://macwelltechnologies.com"}, llm.NewClient(llmCfg, store, nil), 2)
+	if err != nil || discRes.CompetitorsAnalyzed == 0 {
+		t.Fatalf("DiscoverAndAnalyzeCompetitors failed: %+v err=%v", discRes, err)
 	}
 }

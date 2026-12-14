@@ -550,6 +550,15 @@ paths:
       responses:
         "200":
           description: Competitor comparison snapshot
+  /api/v1/competitors/discover:
+    post:
+      summary: Discover and verify public software/SaaS competitors and plan gap tasks
+      tags: [Competitors]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Discovery metrics and planned SEO tasks
   /api/v1/agent/status:
     get:
       summary: Persistent autonomous agent status, heartbeat, queue counts, and schedule overview

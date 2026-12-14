@@ -217,6 +217,7 @@ func NewRouterWithSupervisor(
 
 			protected.Get("/competitors", s.handleListCompetitors)
 			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/competitors/analyze", s.handleAnalyzeCompetitor)
+			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/competitors/discover", s.handleDiscoverCompetitors)
 
 			// Phase 5: Persistent Autonomous SEO Agent
 			protected.Get("/agent/status", s.handleAgentStatus)

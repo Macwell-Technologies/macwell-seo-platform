@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crawler"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crypto"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
@@ -21,6 +22,16 @@ type RefreshSummary struct {
 	TechnicalInputs    int    `json:"technical_inputs"`
 	KeywordInputs      int    `json:"keyword_inputs"`
 	PageSpeedInputs    int    `json:"pagespeed_inputs"`
+	CompetitorGapInput int    `json:"competitor_gap_inputs"`
+}
+
+// DiscoveryResult summarizes autonomous competitor discovery and gap creation.
+type DiscoveryResult struct {
+	SiteID              uint64   `json:"site_id"`
+	CompetitorsAnalyzed int      `json:"competitors_analyzed"`
+	DiscoveredDomains   []string `json:"discovered_domains"`
+	SkippedOrFailed     int      `json:"skipped_or_failed"`
+	OpportunitiesSaved  int      `json:"opportunities_saved"`
 }
 
 // WebsiteHealthSummary combines latest crawl, audit, and PageSpeed observations without fabricating metrics.
@@ -230,6 +241,68 @@ func (e *Engine) RefreshSiteOpportunities(ctx context.Context, siteID uint64) (R
 		})
 	}
 
+	// 4. Competitor service-pillar coverage gap comparisons against crawled pages.
+	compGapCount := 0
+	if comps, cErr := e.store.ListCompetitorSnapshots(ctx, siteID, 25); cErr == nil && len(comps) > 0 {
+		pillars, _ := e.store.ListServicePillars(ctx)
+		var crawledPages []db.CrawledPageRecord
+		if latestCrawl, lcErr := e.store.GetLatestCompletedCrawlRun(ctx, siteID); lcErr == nil {
+			crawledPages, _, _ = e.store.ListCrawledPages(ctx, latestCrawl.ID, "", "", 200, 0)
+		}
+
+		// Map each pillar to competitor domains covering it strongly.
+		pillarCompetitors := map[string][]string{}
+		for _, cp := range comps {
+			var matched []string
+			if json.Unmarshal([]byte(cp.MatchedPillarsJSON), &matched) != nil {
+				continue
+			}
+			for _, m := range matched {
+				pillarCompetitors[m] = appendUniqueStr(pillarCompetitors[m], cp.CompetitorDomain)
+			}
+		}
+
+		for _, p := range pillars {
+			domains := pillarCompetitors[p.Name]
+			if len(domains) == 0 {
+				continue
+			}
+			strongPage, matchedPageURL := findSiteCoverageForPillar(crawledPages, p)
+			if strongPage {
+				continue
+			}
+			compGapCount++
+			targetPages := []string{}
+			if matchedPageURL != "" {
+				targetPages = append(targetPages, matchedPageURL)
+			}
+			affectedJSON, _ := json.Marshal(targetPages)
+			scoreInputs, _ := json.Marshal(map[string]any{
+				"source":              "competitor_pillar_gap",
+				"service_pillar":      p.Name,
+				"competitor_count":    len(domains),
+				"competitor_domains":  domains,
+				"existing_page_match": matchedPageURL,
+			})
+			unified = append(unified, db.SEOOpportunityInput{
+				OpportunityKey:    crypto.HashTokenSHA256(fmt.Sprintf("%d|comp_gap|%s", siteID, p.Slug)),
+				Category:          "competitor_content_gap",
+				Title:             fmt.Sprintf("Strengthen %s content & metadata vs competitors (%s)", p.Name, strings.Join(domains, ", ")),
+				Description:       fmt.Sprintf("Verified competitor pages (%s) highlight %s prominently while the site lacks deep, meta-complete coverage on a dedicated page.", strings.Join(domains, ", "), p.Name),
+				Evidence:          fmt.Sprintf("%d analyzed competitor(s) cover %q; existing page match: %q", len(domains), p.Name, matchedPageURL),
+				AffectedPagesJSON: string(affectedJSON),
+				ExpectedBenefit:   fmt.Sprintf("Closes factual service visibility gap for %s searches without copying competitor text.", p.Name),
+				Confidence:        0.84,
+				PriorityLevel:     "medium",
+				PriorityScore:     71.5,
+				ScoreInputsJSON:   string(scoreInputs),
+				EstimatedEffort:   "low",
+				MeasurementKind:   "observed",
+				RecommendedAction: fmt.Sprintf("Clarify factual service overview, FAQ, and meta description for %s on %s.", p.Name, safeFallbackRoute(matchedPageURL, "/services/"+p.Slug)),
+			})
+		}
+	}
+
 	if err := e.store.SaveSEOOpportunities(ctx, siteID, unified); err != nil {
 		return RefreshSummary{}, err
 	}
@@ -239,6 +312,7 @@ func (e *Engine) RefreshSiteOpportunities(ctx context.Context, siteID uint64) (R
 		TechnicalInputs:    len(ruleCodes),
 		KeywordInputs:      kwLimit,
 		PageSpeedInputs:    psiCount,
+		CompetitorGapInput: compGapCount,
 	}, nil
 }
 
@@ -329,6 +403,123 @@ func (e *Engine) AnalyzePublicCompetitor(ctx context.Context, siteID uint64, raw
 		MatchedPillarsJSON: string(matchedJSON),
 		GapNotes:           notes,
 	})
+}
+
+// DiscoverAndAnalyzeCompetitors discovers public software engineering / SaaS competitors
+// safely (without SERP scraping) via configured watchlists and optional AI discovery,
+// verifies every URL via SSRF-safe live HTTP fetch, and updates competitor gap opportunities.
+func (e *Engine) DiscoverAndAnalyzeCompetitors(ctx context.Context, site db.SiteRecord, llmClient *llm.Client, maxNew int) (DiscoveryResult, error) {
+	if maxNew <= 0 || maxNew > 8 {
+		maxNew = 5
+	}
+	res := DiscoveryResult{SiteID: site.ID}
+	existing, _ := e.store.ListCompetitorSnapshots(ctx, site.ID, 25)
+	candidates := make([]string, 0, len(existing)+maxNew)
+	seen := map[string]bool{}
+	for _, cp := range existing {
+		if cp.CompetitorURL != "" && !seen[cp.CompetitorURL] {
+			seen[cp.CompetitorURL] = true
+			candidates = append(candidates, cp.CompetitorURL)
+		}
+	}
+
+	if llmClient != nil && llmClient.IsConfigured() {
+		pillars, _ := e.store.ListServicePillars(ctx)
+		var pNames []string
+		for _, p := range pillars {
+			pNames = append(pNames, p.Name)
+		}
+		sid := site.ID
+		prompt := fmt.Sprintf(`List up to %d real, publicly accessible B2B custom software, web/mobile app, CRM, and SaaS development agencies competing in India/international markets. Return STRICTLY a JSON array of HTTPS homepage URLs (example: ["https://example.com"]), excluding %s, social media, and directories.`, maxNew, site.Domain)
+		input := fmt.Sprintf("Target Site: %s\nService Pillars: %s\nAlready Tracked: %s",
+			site.BaseURL, strings.Join(pNames, ", "), strings.Join(candidates, ", "))
+		if aiRes, err := llmClient.AnalyzeUntrustedSEOData(ctx, &sid, "competitor_discovery", prompt, input); err == nil {
+			raw := strings.TrimSpace(aiRes.Content)
+			raw = strings.TrimPrefix(raw, "```json")
+			raw = strings.TrimPrefix(raw, "```")
+			raw = strings.TrimSuffix(raw, "```")
+			var urls []string
+			if json.Unmarshal([]byte(strings.TrimSpace(raw)), &urls) == nil {
+				for _, uStr := range urls {
+					parsed, pErr := url.Parse(strings.TrimSpace(uStr))
+					if pErr != nil || parsed.Scheme != "https" || parsed.Host == "" {
+						continue
+					}
+					host := strings.ToLower(parsed.Hostname())
+					if strings.Contains(host, strings.ToLower(site.Domain)) || isNonCompetitorHost(host) {
+						continue
+					}
+					cleanURL := "https://" + parsed.Host + "/"
+					if !seen[cleanURL] {
+						seen[cleanURL] = true
+						candidates = append(candidates, cleanURL)
+					}
+				}
+			}
+		}
+	}
+
+	for _, cURL := range candidates {
+		snap, err := e.AnalyzePublicCompetitor(ctx, site.ID, cURL)
+		if err != nil {
+			res.SkippedOrFailed++
+			continue
+		}
+		res.CompetitorsAnalyzed++
+		res.DiscoveredDomains = appendUniqueStr(res.DiscoveredDomains, snap.CompetitorDomain)
+	}
+
+	refSummary, _ := e.RefreshSiteOpportunities(ctx, site.ID)
+	res.OpportunitiesSaved = refSummary.OpportunitiesSaved
+	return res, nil
+}
+
+func appendUniqueStr(slice []string, val string) []string {
+	if val == "" {
+		return slice
+	}
+	for _, item := range slice {
+		if strings.EqualFold(item, val) {
+			return slice
+		}
+	}
+	return append(slice, val)
+}
+
+func findSiteCoverageForPillar(pages []db.CrawledPageRecord, pillar db.ServicePillarRecord) (strong bool, bestURL string) {
+	if len(pages) == 0 {
+		return false, ""
+	}
+	slugToken := strings.ToLower(pillar.Slug)
+	nameToken := strings.ToLower(pillar.Name)
+	for _, pg := range pages {
+		combined := strings.ToLower(pg.URL + " " + pg.Title + " " + pg.H1Text)
+		if strings.Contains(combined, slugToken) || strings.Contains(combined, nameToken) {
+			if bestURL == "" {
+				bestURL = pg.URL
+			}
+			if pg.WordCount >= 250 && strings.TrimSpace(pg.MetaDescription) != "" && strings.TrimSpace(pg.Title) != "" {
+				return true, pg.URL
+			}
+		}
+	}
+	return false, bestURL
+}
+
+func safeFallbackRoute(matchedURL, def string) string {
+	if strings.TrimSpace(matchedURL) != "" {
+		return matchedURL
+	}
+	return def
+}
+
+func isNonCompetitorHost(host string) bool {
+	for _, skip := range []string{"google.", "linkedin.", "facebook.", "twitter.", "x.com", "github.com", "youtube.com", "wikipedia.org", "clutch.co", "goodfirms.co", "g2.com"} {
+		if strings.Contains(host, skip) {
+			return true
+		}
+	}
+	return false
 }
 
 func severityScoreWeight(sev string) float64 {

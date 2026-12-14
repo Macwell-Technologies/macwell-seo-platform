@@ -196,6 +196,7 @@ type Store interface {
 	ListAgentDecisions(ctx context.Context, siteID uint64, limit int) ([]AgentDecisionRecord, error)
 	CreateGitHubChange(ctx context.Context, in GitHubChangeInput) (GitHubChangeRecord, error)
 	UpdateGitHubChangeVerification(ctx context.Context, id uint64, ciStatus, deployStatus, notes, afterSnapshotJSON string, verifiedAt *time.Time) error
+	UpdateGitHubChangeMerged(ctx context.Context, id uint64, mergedSHA, deployStatus, notes string) error
 	ListGitHubChanges(ctx context.Context, siteID uint64, limit int) ([]GitHubChangeRecord, error)
 	CountRecentGitHubChanges(ctx context.Context, siteID uint64, since time.Time) (int64, error)
 	CreateChangeImpact(ctx context.Context, in ChangeImpactInput) (ChangeImpactRecord, error)

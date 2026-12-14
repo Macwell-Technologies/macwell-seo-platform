@@ -82,4 +82,16 @@ func TestAdapterInspectsSeparateWebsiteRepoAndBuildsProposal(t *testing.T) {
 	if ch.Path != "seo-agent/proposals/website-task-77.json" || !strings.Contains(ch.Content, "savangajera7/macwell") {
 		t.Fatalf("unexpected proposal artifact: %+v", ch)
 	}
+
+	changes, _, diff := ad.PrepareLiveSEOChanges(
+		context.Background(),
+		db.AgentTaskRecord{ID: 88, ActionCategory: "meta_description", Title: "Clarify CRM meta description", Evidence: "Short description"},
+		db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com"},
+		[]string{"https://macwelltechnologies.com/services/crm-development"},
+		`{}`,
+		nil,
+	)
+	if len(changes) != 2 || changes[0].Path != OverridesFilePath || !strings.Contains(diff, "/services/crm-development") {
+		t.Fatalf("expected live overrides + proposal files, got %+v", changes)
+	}
 }

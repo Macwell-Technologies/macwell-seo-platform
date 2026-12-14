@@ -12,66 +12,84 @@ import (
 
 // Config holds validated environment configuration for the platform backend.
 type Config struct {
-	AppEnv                  string
-	AppName                 string
-	AppBaseURL              string
-	TargetSiteDomain        string
-	TargetSiteURL           string
-	BackendPort             int
-	CORSAllowedOrigins      []string
-	SessionSecret           string
-	TokenEncryptionKey      string
-	SessionTTL              time.Duration
-	CookieSecure            bool
-	RateLimitRPS            float64
-	RateLimitBurst          int
-	AutoPublishEnabled      bool
-	DBHost                  string
-	DBPort                  int
-	DBName                  string
-	DBUser                  string
-	DBPassword              string
-	DBTLSMode               string
-	DBMaxOpenConns          int
-	DBMaxIdleConns          int
-	DBConnMaxLifetime       time.Duration
-	LogLevel                string
-	LogFormat               string
-	BootstrapAdminEmail     string
-	BootstrapAdminName      string
-	BootstrapAdminPass      string
-	GoogleOAuthClientID     string
-	GoogleOAuthClientSecret string
-	GoogleOAuthRedirectURL  string
-	GooglePSIAPIKey         string
-	AgentEnabled            bool
-	AgentTimezone           string
-	AgentWorkerConcurrency  int
-	AgentPollInterval       time.Duration
-	AgentMemoryLimitMB      int
-	AgentCPULoadLimit       float64
-	AgentMaxQueueSize       int
-	GitHubToken             string
-	GitHubOwner             string
-	GitHubRepo              string
-	GitHubBaseBranch        string
-	GitHubAPIBaseURL        string
-	GitHubPROnly            bool
-	WebsiteRepoPath         string
-	WebsiteRepoOwner        string
-	WebsiteRepoName         string
-	WebsiteRepoBranch       string
-	WebsiteRepoToken        string
-	WebsiteRepoFramework    string
-	WebsitePROnly           bool
-	LiteLLMBaseURL          string
-	LiteLLMAPIKey           string
-	LiteLLMModel            string
-	LiteLLMFallbackModel    string
-	LiteLLMTimeout          time.Duration
-	LiteLLMMaxTokens        int
-	LiteLLMDailyTokenBudget int
-	LiteLLMDailyCostBudget  float64
+	AppEnv                   string
+	AppName                  string
+	AppBaseURL               string
+	TargetSiteDomain         string
+	TargetSiteURL            string
+	BackendPort              int
+	CORSAllowedOrigins       []string
+	SessionSecret            string
+	TokenEncryptionKey       string
+	SessionTTL               time.Duration
+	CookieSecure             bool
+	RateLimitRPS             float64
+	RateLimitBurst           int
+	AutoPublishEnabled       bool
+	DBHost                   string
+	DBPort                   int
+	DBName                   string
+	DBUser                   string
+	DBPassword               string
+	DBTLSMode                string
+	DBMaxOpenConns           int
+	DBMaxIdleConns           int
+	DBConnMaxLifetime        time.Duration
+	LogLevel                 string
+	LogFormat                string
+	BootstrapAdminEmail      string
+	BootstrapAdminName       string
+	BootstrapAdminPass       string
+	GoogleOAuthClientID      string
+	GoogleOAuthClientSecret  string
+	GoogleOAuthRedirectURL   string
+	GooglePSIAPIKey          string
+	AgentEnabled             bool
+	AgentTimezone            string
+	AgentWorkerConcurrency   int
+	AgentPollInterval        time.Duration
+	AgentMemoryLimitMB       int
+	AgentCPULoadLimit        float64
+	AgentMaxQueueSize        int
+	GitHubToken              string
+	GitHubOwner              string
+	GitHubRepo               string
+	GitHubBaseBranch         string
+	GitHubAPIBaseURL         string
+	GitHubPROnly             bool
+	WebsiteRepoPath          string
+	WebsiteRepoOwner         string
+	WebsiteRepoName          string
+	WebsiteRepoBranch        string
+	WebsiteRepoToken         string
+	WebsiteRepoFramework     string
+	WebsitePROnly            bool
+	LiteLLMBaseURL           string
+	LiteLLMAPIKey            string
+	LiteLLMModel             string
+	LiteLLMFallbackModel     string
+	LiteLLMTimeout           time.Duration
+	LiteLLMMaxTokens         int
+	LiteLLMDailyTokenBudget  int
+	LiteLLMDailyCostBudget   float64
+	AIReviewerBaseURL        string
+	AIReviewerAPIKey         string
+	AIReviewerModel          string
+	AIReviewerFallbackModel  string
+	AISecondaryBaseURL       string
+	AISecondaryAPIKey        string
+	AISecondaryModel         string
+	AISecondaryFallbackModel string
+}
+
+// AIProviderConfig describes one OpenAI-compatible AI model endpoint (author, reviewer, or extra pool).
+type AIProviderConfig struct {
+	Name          string
+	Role          string
+	BaseURL       string
+	APIKey        string
+	Model         string
+	FallbackModel string
 }
 
 // Load reads environment variables (optionally loading a local .env file outside production)
@@ -83,66 +101,74 @@ func Load() (Config, error) {
 
 	appEnv := strings.ToLower(getEnvDefault("APP_ENV", "development"))
 	cfg := Config{
-		AppEnv:                  appEnv,
-		AppName:                 getEnvDefault("APP_NAME", "Macwell SEO Platform"),
-		AppBaseURL:              getEnvDefault("APP_BASE_URL", "http://localhost:3021"),
-		TargetSiteDomain:        getEnvDefault("TARGET_SITE_DOMAIN", "macwelltechnologies.com"),
-		TargetSiteURL:           getEnvDefault("TARGET_SITE_URL", "https://macwelltechnologies.com"),
-		BackendPort:             getEnvInt("BACKEND_PORT", 8086),
-		CORSAllowedOrigins:      splitCSV(getEnvDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3021")),
-		SessionSecret:           os.Getenv("SESSION_SECRET"),
-		TokenEncryptionKey:      os.Getenv("TOKEN_ENCRYPTION_KEY"),
-		SessionTTL:              time.Duration(getEnvInt("SESSION_TTL_HOURS", 24)) * time.Hour,
-		CookieSecure:            getEnvBool("COOKIE_SECURE", appEnv == "production"),
-		RateLimitRPS:            getEnvFloat("RATE_LIMIT_RPS", 10),
-		RateLimitBurst:          getEnvInt("RATE_LIMIT_BURST", 20),
-		AutoPublishEnabled:      getEnvBool("AUTO_PUBLISH_ENABLED", false),
-		DBHost:                  getEnvDefault("DB_HOST", "127.0.0.1"),
-		DBPort:                  getEnvInt("DB_PORT", 3306),
-		DBName:                  getEnvDefault("DB_NAME", "macwell_seo"),
-		DBUser:                  getEnvDefault("DB_USER", "macwell_seo_app"),
-		DBPassword:              os.Getenv("DB_PASSWORD"),
-		DBTLSMode:               getEnvDefault("DB_TLS_MODE", "false"),
-		DBMaxOpenConns:          getEnvInt("DB_MAX_OPEN_CONNS", 20),
-		DBMaxIdleConns:          getEnvInt("DB_MAX_IDLE_CONNS", 5),
-		DBConnMaxLifetime:       time.Duration(getEnvInt("DB_CONN_MAX_LIFETIME_MINUTES", 15)) * time.Minute,
-		LogLevel:                strings.ToLower(getEnvDefault("LOG_LEVEL", "info")),
-		LogFormat:               strings.ToLower(getEnvDefault("LOG_FORMAT", "json")),
-		BootstrapAdminEmail:     strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL")),
-		BootstrapAdminName:      strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_NAME")),
-		BootstrapAdminPass:      os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
-		GoogleOAuthClientID:     strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID")),
-		GoogleOAuthClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET")),
-		GoogleOAuthRedirectURL:  getEnvDefault("GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8086/api/v1/integrations/google/callback"),
-		GooglePSIAPIKey:         strings.TrimSpace(os.Getenv("GOOGLE_PSI_API_KEY")),
-		AgentEnabled:            getEnvBool("AGENT_ENABLED", true),
-		AgentTimezone:           getEnvDefault("AGENT_TIMEZONE", "Asia/Kolkata"),
-		AgentWorkerConcurrency:  getEnvInt("AGENT_WORKER_CONCURRENCY", 2),
-		AgentPollInterval:       time.Duration(getEnvInt("AGENT_POLL_INTERVAL_SECONDS", 15)) * time.Second,
-		AgentMemoryLimitMB:      getEnvInt("AGENT_MEMORY_LIMIT_MB", 750),
-		AgentCPULoadLimit:       getEnvFloat("AGENT_CPU_LOAD_LIMIT", 3.2),
-		AgentMaxQueueSize:       getEnvInt("AGENT_MAX_QUEUE_SIZE", 200),
-		GitHubToken:             strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),
-		GitHubOwner:             getEnvDefault("GITHUB_OWNER", "Macwell-Technologies"),
-		GitHubRepo:              getEnvDefault("GITHUB_REPO", "macwell-seo-platform"),
-		GitHubBaseBranch:        getEnvDefault("GITHUB_BASE_BRANCH", "main"),
-		GitHubAPIBaseURL:        getEnvDefault("GITHUB_API_BASE_URL", "https://api.github.com"),
-		GitHubPROnly:            getEnvBool("GITHUB_PR_ONLY", true),
-		WebsiteRepoPath:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_PATH")),
-		WebsiteRepoOwner:        strings.TrimSpace(os.Getenv("WEBSITE_REPO_OWNER")),
-		WebsiteRepoName:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_NAME")),
-		WebsiteRepoBranch:       getEnvDefault("WEBSITE_REPO_BRANCH", "main"),
-		WebsiteRepoToken:        strings.TrimSpace(os.Getenv("WEBSITE_REPO_TOKEN")),
-		WebsiteRepoFramework:    getEnvDefault("WEBSITE_REPO_FRAMEWORK", "nextjs-ts-pnpm"),
-		WebsitePROnly:           getEnvBool("WEBSITE_PR_ONLY", true),
-		LiteLLMBaseURL:          strings.TrimSpace(os.Getenv("LITELLM_BASE_URL")),
-		LiteLLMAPIKey:           strings.TrimSpace(os.Getenv("LITELLM_API_KEY")),
-		LiteLLMModel:            strings.TrimSpace(os.Getenv("LITELLM_MODEL")),
-		LiteLLMFallbackModel:    strings.TrimSpace(os.Getenv("LITELLM_FALLBACK_MODEL")),
-		LiteLLMTimeout:          time.Duration(getEnvInt("LITELLM_TIMEOUT_SECONDS", 30)) * time.Second,
-		LiteLLMMaxTokens:        getEnvInt("LITELLM_MAX_TOKENS", 1200),
-		LiteLLMDailyTokenBudget: getEnvInt("LITELLM_DAILY_TOKEN_BUDGET", 100000),
-		LiteLLMDailyCostBudget:  getEnvFloat("LITELLM_DAILY_COST_BUDGET_USD", 5.0),
+		AppEnv:                   appEnv,
+		AppName:                  getEnvDefault("APP_NAME", "Macwell SEO Platform"),
+		AppBaseURL:               getEnvDefault("APP_BASE_URL", "http://localhost:3021"),
+		TargetSiteDomain:         getEnvDefault("TARGET_SITE_DOMAIN", "macwelltechnologies.com"),
+		TargetSiteURL:            getEnvDefault("TARGET_SITE_URL", "https://macwelltechnologies.com"),
+		BackendPort:              getEnvInt("BACKEND_PORT", 8086),
+		CORSAllowedOrigins:       splitCSV(getEnvDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3021")),
+		SessionSecret:            os.Getenv("SESSION_SECRET"),
+		TokenEncryptionKey:       os.Getenv("TOKEN_ENCRYPTION_KEY"),
+		SessionTTL:               time.Duration(getEnvInt("SESSION_TTL_HOURS", 24)) * time.Hour,
+		CookieSecure:             getEnvBool("COOKIE_SECURE", appEnv == "production"),
+		RateLimitRPS:             getEnvFloat("RATE_LIMIT_RPS", 10),
+		RateLimitBurst:           getEnvInt("RATE_LIMIT_BURST", 20),
+		AutoPublishEnabled:       getEnvBool("AUTO_PUBLISH_ENABLED", false),
+		DBHost:                   getEnvDefault("DB_HOST", "127.0.0.1"),
+		DBPort:                   getEnvInt("DB_PORT", 3306),
+		DBName:                   getEnvDefault("DB_NAME", "macwell_seo"),
+		DBUser:                   getEnvDefault("DB_USER", "macwell_seo_app"),
+		DBPassword:               os.Getenv("DB_PASSWORD"),
+		DBTLSMode:                getEnvDefault("DB_TLS_MODE", "false"),
+		DBMaxOpenConns:           getEnvInt("DB_MAX_OPEN_CONNS", 20),
+		DBMaxIdleConns:           getEnvInt("DB_MAX_IDLE_CONNS", 5),
+		DBConnMaxLifetime:        time.Duration(getEnvInt("DB_CONN_MAX_LIFETIME_MINUTES", 15)) * time.Minute,
+		LogLevel:                 strings.ToLower(getEnvDefault("LOG_LEVEL", "info")),
+		LogFormat:                strings.ToLower(getEnvDefault("LOG_FORMAT", "json")),
+		BootstrapAdminEmail:      strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL")),
+		BootstrapAdminName:       strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_NAME")),
+		BootstrapAdminPass:       os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
+		GoogleOAuthClientID:      strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID")),
+		GoogleOAuthClientSecret:  strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET")),
+		GoogleOAuthRedirectURL:   getEnvDefault("GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8086/api/v1/integrations/google/callback"),
+		GooglePSIAPIKey:          strings.TrimSpace(os.Getenv("GOOGLE_PSI_API_KEY")),
+		AgentEnabled:             getEnvBool("AGENT_ENABLED", true),
+		AgentTimezone:            getEnvDefault("AGENT_TIMEZONE", "Asia/Kolkata"),
+		AgentWorkerConcurrency:   getEnvInt("AGENT_WORKER_CONCURRENCY", 2),
+		AgentPollInterval:        time.Duration(getEnvInt("AGENT_POLL_INTERVAL_SECONDS", 15)) * time.Second,
+		AgentMemoryLimitMB:       getEnvInt("AGENT_MEMORY_LIMIT_MB", 750),
+		AgentCPULoadLimit:        getEnvFloat("AGENT_CPU_LOAD_LIMIT", 3.2),
+		AgentMaxQueueSize:        getEnvInt("AGENT_MAX_QUEUE_SIZE", 200),
+		GitHubToken:              strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),
+		GitHubOwner:              getEnvDefault("GITHUB_OWNER", "Macwell-Technologies"),
+		GitHubRepo:               getEnvDefault("GITHUB_REPO", "macwell-seo-platform"),
+		GitHubBaseBranch:         getEnvDefault("GITHUB_BASE_BRANCH", "main"),
+		GitHubAPIBaseURL:         getEnvDefault("GITHUB_API_BASE_URL", "https://api.github.com"),
+		GitHubPROnly:             getEnvBool("GITHUB_PR_ONLY", true),
+		WebsiteRepoPath:          strings.TrimSpace(os.Getenv("WEBSITE_REPO_PATH")),
+		WebsiteRepoOwner:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_OWNER")),
+		WebsiteRepoName:          strings.TrimSpace(os.Getenv("WEBSITE_REPO_NAME")),
+		WebsiteRepoBranch:        getEnvDefault("WEBSITE_REPO_BRANCH", "main"),
+		WebsiteRepoToken:         strings.TrimSpace(os.Getenv("WEBSITE_REPO_TOKEN")),
+		WebsiteRepoFramework:     getEnvDefault("WEBSITE_REPO_FRAMEWORK", "nextjs-ts-pnpm"),
+		WebsitePROnly:            getEnvBool("WEBSITE_PR_ONLY", true),
+		LiteLLMBaseURL:           strings.TrimSpace(os.Getenv("LITELLM_BASE_URL")),
+		LiteLLMAPIKey:            strings.TrimSpace(os.Getenv("LITELLM_API_KEY")),
+		LiteLLMModel:             strings.TrimSpace(os.Getenv("LITELLM_MODEL")),
+		LiteLLMFallbackModel:     strings.TrimSpace(os.Getenv("LITELLM_FALLBACK_MODEL")),
+		LiteLLMTimeout:           time.Duration(getEnvInt("LITELLM_TIMEOUT_SECONDS", 30)) * time.Second,
+		LiteLLMMaxTokens:         getEnvInt("LITELLM_MAX_TOKENS", 1200),
+		LiteLLMDailyTokenBudget:  getEnvInt("LITELLM_DAILY_TOKEN_BUDGET", 100000),
+		LiteLLMDailyCostBudget:   getEnvFloat("LITELLM_DAILY_COST_BUDGET_USD", 5.0),
+		AIReviewerBaseURL:        strings.TrimSpace(os.Getenv("AI_REVIEWER_BASE_URL")),
+		AIReviewerAPIKey:         strings.TrimSpace(os.Getenv("AI_REVIEWER_API_KEY")),
+		AIReviewerModel:          strings.TrimSpace(os.Getenv("AI_REVIEWER_MODEL")),
+		AIReviewerFallbackModel:  strings.TrimSpace(os.Getenv("AI_REVIEWER_FALLBACK_MODEL")),
+		AISecondaryBaseURL:       strings.TrimSpace(os.Getenv("AI_SECONDARY_BASE_URL")),
+		AISecondaryAPIKey:        strings.TrimSpace(os.Getenv("AI_SECONDARY_API_KEY")),
+		AISecondaryModel:         strings.TrimSpace(os.Getenv("AI_SECONDARY_MODEL")),
+		AISecondaryFallbackModel: strings.TrimSpace(os.Getenv("AI_SECONDARY_FALLBACK_MODEL")),
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -250,6 +276,11 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("litellm_configured", c.LiteLLMConfigured()),
 		slog.String("litellm_model", c.LiteLLMModel),
 		slog.String("litellm_api_key", "[REDACTED]"),
+		slog.Bool("ai_reviewer_configured", c.AIReviewerConfigured()),
+		slog.String("ai_reviewer_model", c.AIReviewerModel),
+		slog.String("ai_reviewer_api_key", "[REDACTED]"),
+		slog.String("ai_secondary_model", c.AISecondaryModel),
+		slog.String("ai_secondary_api_key", "[REDACTED]"),
 	)
 }
 
@@ -283,9 +314,50 @@ func (c Config) WebsiteRepoSlug() string {
 	return c.WebsiteRepoOwner + "/" + c.WebsiteRepoName
 }
 
-// LiteLLMConfigured returns true when base URL, API key, and model alias are present.
+// LiteLLMConfigured returns true when at least one AI provider endpoint, key, and model alias are present.
 func (c Config) LiteLLMConfigured() bool {
-	return c.LiteLLMBaseURL != "" && c.LiteLLMAPIKey != "" && c.LiteLLMModel != ""
+	return len(c.AIProviders()) > 0
+}
+
+// AIReviewerConfigured returns true when an independent reviewer provider/model is configured.
+func (c Config) AIReviewerConfigured() bool {
+	return c.AIReviewerBaseURL != "" && c.AIReviewerAPIKey != "" && c.AIReviewerModel != ""
+}
+
+// AIProviders returns all configured OpenAI-compatible AI providers in priority order without leaking secrets.
+func (c Config) AIProviders() []AIProviderConfig {
+	var list []AIProviderConfig
+	if c.LiteLLMBaseURL != "" && c.LiteLLMAPIKey != "" && c.LiteLLMModel != "" {
+		list = append(list, AIProviderConfig{
+			Name:          "primary-author",
+			Role:          "author",
+			BaseURL:       c.LiteLLMBaseURL,
+			APIKey:        c.LiteLLMAPIKey,
+			Model:         c.LiteLLMModel,
+			FallbackModel: c.LiteLLMFallbackModel,
+		})
+	}
+	if c.AIReviewerBaseURL != "" && c.AIReviewerAPIKey != "" && c.AIReviewerModel != "" {
+		list = append(list, AIProviderConfig{
+			Name:          "independent-reviewer",
+			Role:          "reviewer",
+			BaseURL:       c.AIReviewerBaseURL,
+			APIKey:        c.AIReviewerAPIKey,
+			Model:         c.AIReviewerModel,
+			FallbackModel: c.AIReviewerFallbackModel,
+		})
+	}
+	if c.AISecondaryBaseURL != "" && c.AISecondaryAPIKey != "" && c.AISecondaryModel != "" {
+		list = append(list, AIProviderConfig{
+			Name:          "secondary-pool",
+			Role:          "pool",
+			BaseURL:       c.AISecondaryBaseURL,
+			APIKey:        c.AISecondaryAPIKey,
+			Model:         c.AISecondaryModel,
+			FallbackModel: c.AISecondaryFallbackModel,
+		})
+	}
+	return list
 }
 
 func loadLocalDotEnv() error {

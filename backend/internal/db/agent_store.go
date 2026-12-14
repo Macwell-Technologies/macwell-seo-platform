@@ -50,11 +50,13 @@ func (s *MySQLStore) GetOrCreateAgentConfig(ctx context.Context, siteID uint64, 
 	const insQ = `
 		INSERT IGNORE INTO agent_configs
 			(site_id, enabled, auto_execute_low_risk, allow_medium_risk_auto, require_pr_for_changes,
+			 auto_merge_low_risk_pr, require_peer_review, auto_discover_competitors,
 			 authorized_repo_owner, authorized_repo_name, base_branch, timezone, max_concurrent_tasks,
 			 max_daily_github_changes, memory_soft_limit_mb, cpu_load_threshold, allowed_auto_categories_json, quiet_hours_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if _, err := s.db.ExecContext(ctx, insQ,
 		siteID, def.Enabled, def.AutoExecuteLowRisk, def.AllowMediumRiskAuto, def.RequirePRForChanges,
+		def.AutoMergeLowRiskPR, def.RequirePeerReview, def.AutoDiscoverCompetitors,
 		owner, repo, branch, tz, concur, dailyCap, memMB, cpuLimit, nullableJSON(allowedCats), nullableJSON(def.QuietHoursJSON),
 	); err != nil {
 		return AgentConfigRecord{}, fmt.Errorf("ensure agent config: %w", err)
@@ -62,6 +64,7 @@ func (s *MySQLStore) GetOrCreateAgentConfig(ctx context.Context, siteID uint64, 
 
 	const selQ = `
 		SELECT id, site_id, enabled, auto_execute_low_risk, allow_medium_risk_auto, require_pr_for_changes,
+		       auto_merge_low_risk_pr, require_peer_review, auto_discover_competitors,
 		       authorized_repo_owner, authorized_repo_name, base_branch, timezone, max_concurrent_tasks,
 		       max_daily_github_changes, memory_soft_limit_mb, cpu_load_threshold,
 		       COALESCE(CAST(allowed_auto_categories_json AS CHAR), '[]'),
@@ -71,6 +74,7 @@ func (s *MySQLStore) GetOrCreateAgentConfig(ctx context.Context, siteID uint64, 
 	var updatedBy sql.NullInt64
 	err := s.db.QueryRowContext(ctx, selQ, siteID).Scan(
 		&rec.ID, &rec.SiteID, &rec.Enabled, &rec.AutoExecuteLowRisk, &rec.AllowMediumRiskAuto, &rec.RequirePRForChanges,
+		&rec.AutoMergeLowRiskPR, &rec.RequirePeerReview, &rec.AutoDiscoverCompetitors,
 		&rec.AuthorizedRepoOwner, &rec.AuthorizedRepoName, &rec.BaseBranch, &rec.Timezone, &rec.MaxConcurrentTasks,
 		&rec.MaxDailyGitHubChanges, &rec.MemorySoftLimitMB, &rec.CPULoadThreshold, &rec.AllowedAutoCategories,
 		&rec.QuietHoursJSON, &updatedBy, &rec.CreatedAt, &rec.UpdatedAt,
@@ -101,6 +105,15 @@ func (s *MySQLStore) UpdateAgentConfig(ctx context.Context, siteID uint64, patch
 	}
 	if patch.RequirePRForChanges != nil {
 		cur.RequirePRForChanges = *patch.RequirePRForChanges
+	}
+	if patch.AutoMergeLowRiskPR != nil {
+		cur.AutoMergeLowRiskPR = *patch.AutoMergeLowRiskPR
+	}
+	if patch.RequirePeerReview != nil {
+		cur.RequirePeerReview = *patch.RequirePeerReview
+	}
+	if patch.AutoDiscoverCompetitors != nil {
+		cur.AutoDiscoverCompetitors = *patch.AutoDiscoverCompetitors
 	}
 	if patch.AuthorizedRepoOwner != nil && strings.TrimSpace(*patch.AuthorizedRepoOwner) != "" {
 		cur.AuthorizedRepoOwner = truncateStr(strings.TrimSpace(*patch.AuthorizedRepoOwner), 128)
@@ -133,12 +146,14 @@ func (s *MySQLStore) UpdateAgentConfig(ctx context.Context, siteID uint64, patch
 	const updQ = `
 		UPDATE agent_configs
 		SET enabled = ?, auto_execute_low_risk = ?, allow_medium_risk_auto = ?, require_pr_for_changes = ?,
+		    auto_merge_low_risk_pr = ?, require_peer_review = ?, auto_discover_competitors = ?,
 		    authorized_repo_owner = ?, authorized_repo_name = ?, base_branch = ?, timezone = ?,
 		    max_concurrent_tasks = ?, max_daily_github_changes = ?, memory_soft_limit_mb = ?,
 		    cpu_load_threshold = ?, allowed_auto_categories_json = ?, updated_by = ?
 		WHERE site_id = ?`
 	if _, err := s.db.ExecContext(ctx, updQ,
 		cur.Enabled, cur.AutoExecuteLowRisk, cur.AllowMediumRiskAuto, cur.RequirePRForChanges,
+		cur.AutoMergeLowRiskPR, cur.RequirePeerReview, cur.AutoDiscoverCompetitors,
 		cur.AuthorizedRepoOwner, cur.AuthorizedRepoName, cur.BaseBranch, cur.Timezone,
 		cur.MaxConcurrentTasks, cur.MaxDailyGitHubChanges, cur.MemorySoftLimitMB,
 		cur.CPULoadThreshold, nullableJSON(cur.AllowedAutoCategories), updatedBy, siteID,
@@ -1183,15 +1198,17 @@ func (s *MySQLStore) CreateGitHubChange(ctx context.Context, in GitHubChangeInpu
 	}
 	const q = `
 		INSERT INTO agent_github_changes
-			(site_id, task_id, approval_id, repo_owner, repo_name, base_branch, branch_name, commit_sha,
+			(site_id, task_id, approval_id, repo_owner, repo_name, base_branch, branch_name, commit_sha, merged_commit_sha,
 			 rollback_commit_sha, pr_number, pr_url, changed_files_json, diff_summary, validation_output,
+			 reviewer_model, reviewer_verdict, reviewer_notes,
 			 ci_status, deployment_status, verification_notes, before_snapshot_json, after_snapshot_json, verified_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	res, err := s.db.ExecContext(ctx, q,
 		in.SiteID, in.TaskID, in.ApprovalID, truncateStr(in.RepoOwner, 128), truncateStr(in.RepoName, 128),
-		truncateStr(in.BaseBranch, 128), truncateStr(in.BranchName, 255), truncateStr(in.CommitSHA, 64),
+		truncateStr(in.BaseBranch, 128), truncateStr(in.BranchName, 255), truncateStr(in.CommitSHA, 64), truncateStr(in.MergedCommitSHA, 64),
 		truncateStr(in.RollbackCommitSHA, 64), in.PRNumber, truncateStr(in.PRURL, 512),
 		nullableJSON(in.ChangedFilesJSON), in.DiffSummary, in.ValidationOutput,
+		truncateStr(in.ReviewerModel, 128), truncateStr(in.ReviewerVerdict, 32), in.ReviewerNotes,
 		ci, dep, truncateStr(in.VerificationNotes, 1024),
 		nullableJSON(in.BeforeSnapshotJSON), nullableJSON(in.AfterSnapshotJSON), verAt,
 	)
@@ -1203,9 +1220,11 @@ func (s *MySQLStore) CreateGitHubChange(ctx context.Context, in GitHubChangeInpu
 		return GitHubChangeRecord{}, fmt.Errorf("invalid github change id: %d", id)
 	}
 	const sel = `
-		SELECT id, site_id, task_id, approval_id, repo_owner, repo_name, base_branch, branch_name, commit_sha,
+		SELECT id, site_id, task_id, approval_id, repo_owner, repo_name, base_branch, branch_name, commit_sha, merged_commit_sha,
 		       rollback_commit_sha, pr_number, pr_url, COALESCE(CAST(changed_files_json AS CHAR), ''),
-		       COALESCE(diff_summary, ''), COALESCE(validation_output, ''), ci_status, deployment_status,
+		       COALESCE(diff_summary, ''), COALESCE(validation_output, ''),
+		       reviewer_model, reviewer_verdict, COALESCE(reviewer_notes, ''),
+		       ci_status, deployment_status,
 		       verification_notes, COALESCE(CAST(before_snapshot_json AS CHAR), ''),
 		       COALESCE(CAST(after_snapshot_json AS CHAR), ''), verified_at, created_at, updated_at
 		FROM agent_github_changes WHERE id = ? LIMIT 1`
@@ -1218,8 +1237,9 @@ func scanGitHubChange(scanner interface{ Scan(...any) error }) (GitHubChangeReco
 	var verifiedAt sql.NullTime
 	err := scanner.Scan(
 		&r.ID, &r.SiteID, &taskID, &approvalID, &r.RepoOwner, &r.RepoName, &r.BaseBranch, &r.BranchName,
-		&r.CommitSHA, &r.RollbackCommitSHA, &prNum, &r.PRURL, &r.ChangedFilesJSON, &r.DiffSummary,
-		&r.ValidationOutput, &r.CIStatus, &r.DeploymentStatus, &r.VerificationNotes, &r.BeforeSnapshotJSON,
+		&r.CommitSHA, &r.MergedCommitSHA, &r.RollbackCommitSHA, &prNum, &r.PRURL, &r.ChangedFilesJSON, &r.DiffSummary,
+		&r.ValidationOutput, &r.ReviewerModel, &r.ReviewerVerdict, &r.ReviewerNotes,
+		&r.CIStatus, &r.DeploymentStatus, &r.VerificationNotes, &r.BeforeSnapshotJSON,
 		&r.AfterSnapshotJSON, &verifiedAt, &r.CreatedAt, &r.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -1270,14 +1290,29 @@ func (s *MySQLStore) UpdateGitHubChangeVerification(ctx context.Context, id uint
 	return nil
 }
 
+func (s *MySQLStore) UpdateGitHubChangeMerged(ctx context.Context, id uint64, mergedSHA, deployStatus, notes string) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE agent_github_changes
+		SET merged_commit_sha = ?, deployment_status = ?, verification_notes = ?
+		WHERE id = ?`,
+		truncateStr(mergedSHA, 64), deployStatus, truncateStr(notes, 1024), id,
+	)
+	if err != nil {
+		return fmt.Errorf("update github change merged: %w", err)
+	}
+	return nil
+}
+
 func (s *MySQLStore) ListGitHubChanges(ctx context.Context, siteID uint64, limit int) ([]GitHubChangeRecord, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
 	const q = `
-		SELECT id, site_id, task_id, approval_id, repo_owner, repo_name, base_branch, branch_name, commit_sha,
+		SELECT id, site_id, task_id, approval_id, repo_owner, repo_name, base_branch, branch_name, commit_sha, merged_commit_sha,
 		       rollback_commit_sha, pr_number, pr_url, COALESCE(CAST(changed_files_json AS CHAR), ''),
-		       COALESCE(diff_summary, ''), COALESCE(validation_output, ''), ci_status, deployment_status,
+		       COALESCE(diff_summary, ''), COALESCE(validation_output, ''),
+		       reviewer_model, reviewer_verdict, COALESCE(reviewer_notes, ''),
+		       ci_status, deployment_status,
 		       verification_notes, COALESCE(CAST(before_snapshot_json AS CHAR), ''),
 		       COALESCE(CAST(after_snapshot_json AS CHAR), ''), verified_at, created_at, updated_at
 		FROM agent_github_changes WHERE site_id = ? ORDER BY id DESC LIMIT ?`
@@ -1301,7 +1336,7 @@ func (s *MySQLStore) CountRecentGitHubChanges(ctx context.Context, siteID uint64
 	var cnt int64
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM agent_github_changes
-		WHERE site_id = ? AND deployment_status IN ('pending', 'verified', 'attention_required') AND created_at >= ?`,
+		WHERE site_id = ? AND deployment_status IN ('pending', 'merged_deploying', 'verified', 'attention_required') AND created_at >= ?`,
 		siteID, since.UTC(),
 	).Scan(&cnt)
 	return cnt, err

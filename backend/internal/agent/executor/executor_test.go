@@ -11,19 +11,37 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/github"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/website"
 )
 
 type fakeExecStore struct {
 	db.Store
+	acfg      db.AgentConfigRecord
+	tasks     map[uint64]db.AgentTaskRecord
 	approvals []db.AgentApprovalRecord
 	consumed  map[uint64]bool
 	changes   []db.GitHubChangeRecord
 	decisions []db.AgentDecisionInput
 	impacts   []db.ChangeImpactRecord
 	seq       uint64
+}
+
+func (f *fakeExecStore) GetOrCreateAgentConfig(ctx context.Context, siteID uint64, def db.AgentConfigInput) (db.AgentConfigRecord, error) {
+	if f.acfg.SiteID == 0 {
+		f.acfg = db.AgentConfigRecord{SiteID: siteID, Enabled: true, RequirePeerReview: true}
+	}
+	return f.acfg, nil
+}
+
+func (f *fakeExecStore) GetAgentTaskByID(ctx context.Context, taskID uint64) (db.AgentTaskRecord, error) {
+	if t, ok := f.tasks[taskID]; ok {
+		return t, nil
+	}
+	return db.AgentTaskRecord{}, db.ErrNotFound
 }
 
 func (f *fakeExecStore) CountRecentGitHubChanges(ctx context.Context, siteID uint64, since time.Time) (int64, error) {
@@ -73,7 +91,8 @@ func (f *fakeExecStore) CreateGitHubChange(ctx context.Context, in db.GitHubChan
 	f.seq++
 	rec := db.GitHubChangeRecord{
 		ID: f.seq, SiteID: in.SiteID, TaskID: in.TaskID, RepoOwner: in.RepoOwner, RepoName: in.RepoName,
-		BranchName: in.BranchName, CommitSHA: in.CommitSHA, PRNumber: in.PRNumber, PRURL: in.PRURL,
+		BaseBranch: in.BaseBranch, BranchName: in.BranchName, CommitSHA: in.CommitSHA, PRNumber: in.PRNumber, PRURL: in.PRURL,
+		ReviewerModel: in.ReviewerModel, ReviewerVerdict: in.ReviewerVerdict, ReviewerNotes: in.ReviewerNotes,
 		CIStatus: in.CIStatus, DeploymentStatus: in.DeploymentStatus,
 	}
 	f.changes = append(f.changes, rec)
@@ -94,11 +113,30 @@ func (f *fakeExecStore) UpdateGitHubChangeVerification(ctx context.Context, id u
 	return nil
 }
 
+func (f *fakeExecStore) UpdateGitHubChangeMerged(ctx context.Context, id uint64, mergedSHA, deployStatus, notes string) error {
+	for i := range f.changes {
+		if f.changes[i].ID == id {
+			f.changes[i].MergedCommitSHA = mergedSHA
+			f.changes[i].DeploymentStatus = deployStatus
+			f.changes[i].VerificationNotes = notes
+		}
+	}
+	return nil
+}
+
 func (f *fakeExecStore) CreateChangeImpact(ctx context.Context, in db.ChangeImpactInput) (db.ChangeImpactRecord, error) {
 	f.seq++
 	rec := db.ChangeImpactRecord{ID: f.seq, SiteID: in.SiteID, ChangeID: in.ChangeID, Outcome: "pending_observation"}
 	f.impacts = append(f.impacts, rec)
 	return rec, nil
+}
+
+func (f *fakeExecStore) RecordLLMUsage(ctx context.Context, in db.LLMUsageInput) error {
+	return nil
+}
+
+func (f *fakeExecStore) GetDailyLLMUsageSummary(ctx context.Context, usageDate time.Time) (db.LLMUsageSummary, error) {
+	return db.LLMUsageSummary{UsageDate: usageDate.UTC().Format("2006-01-02")}, nil
 }
 
 func TestExecutorPolicyApprovalsReplayProtectionAndGitHubPR(t *testing.T) {
@@ -154,5 +192,138 @@ func TestExecutorPolicyApprovalsReplayProtectionAndGitHubPR(t *testing.T) {
 	res3, err := ex.ExecuteTask(context.Background(), site, acfg, task)
 	if err == nil || res3.TaskStatus != "failed" {
 		t.Fatalf("expected approval replay to fail closed, got %+v err=%v", res3, err)
+	}
+}
+
+func TestAutonomousPeerReviewedWebsitePRAndCIMerge(t *testing.T) {
+	prMerged := false
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/git/ref/heads/main"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"object": map[string]string{"sha": "webbase1"}})
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git/refs"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"ref": "refs/heads/seo-agent/task-42"})
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/contents/"):
+			w.WriteHeader(http.StatusNotFound)
+		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/contents/"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"commit": map[string]string{"sha": "prhead42"}})
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/pulls"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"number": 19, "html_url": "https://github.com/savangajera7/macwell/pull/19", "state": "open"})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/pulls/19":
+			_ = json.NewEncoder(w).Encode(map[string]any{"state": "open", "head": map[string]string{"sha": "prhead42"}})
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/check-runs"):
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"check_runs":  []map[string]string{{"name": "pnpm-build", "status": "completed", "conclusion": "success"}},
+			})
+		case r.Method == http.MethodPut && r.URL.Path == "/repos/savangajera7/macwell/pulls/19/merge":
+			prMerged = true
+			_ = json.NewEncoder(w).Encode(map[string]any{"merged": true, "sha": "mainmerge42"})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/deployments"):
+			_ = json.NewEncoder(w).Encode([]any{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ghSrv.Close()
+
+	reviewerVerdict := `{"verdict":"rejected","reason":"Too generic"}`
+	aiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reqBody struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+		if reqBody.Model == "author-model" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"choices": []map[string]any{{"message": map[string]string{"content": `{"title":"CRM Development | Macwell Technologies","description":"Custom CRM development and workflow automation engineered by Macwell Technologies for sales and operations teams."}`}}},
+				"usage":   map[string]any{"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"content": reviewerVerdict}}},
+			"usage":   map[string]any{"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+		})
+	}))
+	defer aiSrv.Close()
+
+	cfg := config.Config{
+		AutoPublishEnabled:      true,
+		GitHubToken:             "org-tok",
+		GitHubOwner:             "Macwell-Technologies",
+		GitHubRepo:              "macwell-seo-platform",
+		GitHubBaseBranch:        "main",
+		GitHubAPIBaseURL:        ghSrv.URL,
+		WebsiteRepoOwner:        "savangajera7",
+		WebsiteRepoName:         "macwell",
+		WebsiteRepoBranch:       "main",
+		WebsiteRepoToken:        "web-tok",
+		WebsiteRepoFramework:    "nextjs-ts-pnpm",
+		WebsitePROnly:           true,
+		LiteLLMBaseURL:          aiSrv.URL,
+		LiteLLMAPIKey:           "a-key",
+		LiteLLMModel:            "author-model",
+		AIReviewerBaseURL:       aiSrv.URL,
+		AIReviewerAPIKey:        "r-key",
+		AIReviewerModel:         "reviewer-model",
+		LiteLLMTimeout:          5 * time.Second,
+		LiteLLMDailyTokenBudget: 10000,
+		LiteLLMDailyCostBudget:  5.0,
+	}
+
+	acfg := db.AgentConfigRecord{
+		SiteID:                1,
+		Enabled:               true,
+		AutoExecuteLowRisk:    true,
+		RequirePRForChanges:   true,
+		AutoMergeLowRiskPR:    true,
+		RequirePeerReview:     true,
+		AuthorizedRepoOwner:   "Macwell-Technologies",
+		AuthorizedRepoName:    "macwell-seo-platform",
+		BaseBranch:            "main",
+		MaxDailyGitHubChanges: 5,
+		AllowedAutoCategories: `["meta_description","meta_title"]`,
+	}
+	task := db.AgentTaskRecord{
+		ID: 42, SiteID: 1, ActionCategory: "meta_description",
+		Title: "Improve CRM meta description", RiskLevel: "low", Status: "queued",
+		AffectedURLsJSON: `["https://macwelltechnologies.com/services/crm-development"]`,
+		Evidence:         "Meta description is shorter than 90 characters.",
+	}
+	store := &fakeExecStore{
+		acfg:  acfg,
+		tasks: map[uint64]db.AgentTaskRecord{42: task},
+	}
+
+	gh := github.NewClient(cfg, nil)
+	web := website.NewAdapter(cfg, gh)
+	llmClient := llm.NewClient(cfg, store, nil)
+	ex := New(cfg, store, gh, nil, nil)
+	ex.SetWebsiteAdapter(web)
+	ex.SetLLMClient(llmClient)
+
+	site := db.SiteRecord{ID: 1, Domain: "macwelltechnologies.com", BaseURL: "https://macwelltechnologies.com"}
+
+	// 1. Peer reviewer blocks unsafe/rejected draft before opening PR.
+	resBlocked, err := ex.ExecuteTask(context.Background(), site, acfg, task)
+	if err != nil || resBlocked.TaskStatus != "deferred" || len(store.changes) != 0 {
+		t.Fatalf("expected peer review rejection to block PR, got %+v err=%v", resBlocked, err)
+	}
+
+	// 2. Peer reviewer approves -> opens PR #19 on savangajera7/macwell with reviewer metadata.
+	reviewerVerdict = `{"verdict":"approved","reason":"Concise and accurate"}`
+	resOK, err := ex.ExecuteTask(context.Background(), site, acfg, task)
+	if err != nil || resOK.TaskStatus != "completed" || len(store.changes) != 1 || store.changes[0].RepoName != "macwell" || store.changes[0].ReviewerVerdict != "approved" {
+		t.Fatalf("expected approved website PR, got %+v changes=%+v err=%v", resOK, store.changes, err)
+	}
+
+	// 3. VerifyPendingChanges auto-merges PR #19 after passing CI, then verifies deployment on next tick.
+	n1, err := ex.VerifyPendingChanges(context.Background(), site)
+	if err != nil || n1 != 1 || !prMerged || store.changes[0].DeploymentStatus != "merged_deploying" {
+		t.Fatalf("expected PR auto-merge after passing CI, n=%d merged=%t ch=%+v err=%v", n1, prMerged, store.changes[0], err)
+	}
+	n2, err := ex.VerifyPendingChanges(context.Background(), site)
+	if err != nil || n2 != 1 || store.changes[0].DeploymentStatus != "verified" {
+		t.Fatalf("expected live deployment verification after merge CI, n=%d ch=%+v err=%v", n2, store.changes[0], err)
 	}
 }

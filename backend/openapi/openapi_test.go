@@ -28,7 +28,7 @@ func TestEmbeddedOpenAPISpecValid(t *testing.T) {
 		"/api/v1/ga4/organic-pages", "/api/v1/gbp/locations",
 		"/api/v1/crawls", "/api/v1/seo/audit", "/api/v1/seo/findings",
 		"/api/v1/keywords/opportunities", "/api/v1/pagespeed/audit",
-		"/api/v1/intelligence/opportunities", "/api/v1/competitors/analyze",
+		"/api/v1/intelligence/opportunities", "/api/v1/competitors/analyze", "/api/v1/competitors/discover",
 		"/api/v1/agent/status", "/api/v1/agent/schedules", "/api/v1/agent/tasks",
 		"/api/v1/agent/approvals", "/api/v1/agent/changes", "/api/v1/agent/github/status", "/api/v1/agent/website-repo/status", "/api/v1/agent/llm/status",
 	} {

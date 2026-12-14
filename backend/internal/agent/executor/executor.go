@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/monitor"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/policy"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
@@ -32,6 +33,7 @@ type Executor struct {
 	store   db.Store
 	github  *github.Client
 	website *website.Adapter
+	llm     *llm.Client
 	monitor *monitor.Monitor
 	log     *slog.Logger
 }
@@ -44,6 +46,11 @@ func New(cfg config.Config, store db.Store, gh *github.Client, mon *monitor.Moni
 // SetWebsiteAdapter attaches the optional separate Macwell website repository adapter.
 func (e *Executor) SetWebsiteAdapter(adapter *website.Adapter) {
 	e.website = adapter
+}
+
+// SetLLMClient attaches the multi-provider author & independent peer-reviewer LLM client.
+func (e *Executor) SetLLMClient(client *llm.Client) {
+	e.llm = client
 }
 
 // ExecuteTask runs a single claimed task strictly within centralized safety boundaries.
@@ -155,16 +162,56 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 	relPath := fmt.Sprintf("seo-agent/proposals/task-%d.json", task.ID)
 	changes := []github.FileChange{{Path: relPath, Content: proposalJSON}}
 	repoConfigured := e.github != nil && e.github.IsConfigured()
+	authorModel := "deterministic-planner"
+	reviewDiff := proposalJSON
 
 	// Route website-facing SEO tasks to the separate authorized website repository when configured.
 	if e.website != nil && e.website.TargetsWebsiteRepo(task.ActionCategory) &&
 		strings.EqualFold(owner, e.cfg.GitHubOwner) && strings.EqualFold(repo, e.cfg.GitHubRepo) {
 		webOwner, webRepo, webBranch, _ := e.website.TargetSpec()
 		owner, repo, baseBranch = webOwner, webRepo, webBranch
-		fc := e.website.PrepareProposalChange(task, site, affectedURLs, proposalJSON)
-		relPath = fc.Path
-		changes = []github.FileChange{fc}
+		changes, authorModel, reviewDiff = e.website.PrepareLiveSEOChanges(ctx, task, site, affectedURLs, proposalJSON, e.llm)
+		relPath = changes[0].Path
 		repoConfigured = e.github != nil && e.github.IsWebsiteRepoConfigured()
+	}
+
+	changedPaths := make([]string, 0, len(changes))
+	for _, chItem := range changes {
+		changedPaths = append(changedPaths, chItem.Path)
+	}
+	changedPathsJSONBytes, _ := json.Marshal(changedPaths)
+	changedPathsJSON := string(changedPathsJSONBytes)
+
+	// Run independent cross-model + deterministic peer review before creating any PR.
+	reviewRes := llm.PeerReviewResult{
+		Approved:      true,
+		Verdict:       "approved",
+		ReviewerModel: "deterministic-validator",
+		Mode:          "deterministic_guard",
+		Notes:         "Deterministic diff & safety policy checks passed.",
+	}
+	if e.llm != nil && (acfg.RequirePeerReview || acfg.AutoMergeLowRiskPR) {
+		reviewRes = e.llm.PeerReviewChange(ctx, &site.ID, authorModel, task.ActionCategory, strings.Join(affectedURLs, ", "), reviewDiff, task.Evidence)
+	} else {
+		// Still enforce deterministic injection & empty checks when llm client isn't wired.
+		if policy.DetectPromptInjection(reviewDiff) || strings.TrimSpace(reviewDiff) == "" {
+			reviewRes = llm.PeerReviewResult{
+				Approved: false, Verdict: "rejected", ReviewerModel: "deterministic-validator",
+				Mode: "deterministic_guard", Notes: "Rejected by deterministic security guard.",
+			}
+		}
+	}
+	if !reviewRes.Approved {
+		_ = e.store.InsertAgentDecision(ctx, db.AgentDecisionInput{
+			SiteID: site.ID, TaskID: &task.ID, DecisionType: "peer_review",
+			Outcome: "rejected", Rationale: reviewRes.Notes,
+			ObservedFactsJSON: task.ObservedFactsJSON, PolicyRule: "independent_peer_review_gate",
+			RiskLevel: task.RiskLevel, ActorType: "agent",
+		})
+		return ExecResult{
+			TaskStatus: "deferred",
+			Details:    fmt.Sprintf("Blocked by independent peer review (%s): %s", reviewRes.ReviewerModel, reviewRes.Notes),
+		}, nil
 	}
 
 	// If GitHub write credentials are missing, record honest setup_required state rather than pretending.
@@ -172,9 +219,12 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 		ch, err := e.store.CreateGitHubChange(ctx, db.GitHubChangeInput{
 			SiteID: site.ID, TaskID: &task.ID, ApprovalID: approvalID,
 			RepoOwner: owner, RepoName: repo, BaseBranch: baseBranch,
-			ChangedFilesJSON:   fmt.Sprintf(`[%q]`, relPath),
-			DiffSummary:        changes[0].Content,
+			ChangedFilesJSON:   changedPathsJSON,
+			DiffSummary:        reviewDiff,
 			ValidationOutput:   "Prepared validated SEO change payload; GitHub execution paused pending repository credentials",
+			ReviewerModel:      reviewRes.ReviewerModel,
+			ReviewerVerdict:    reviewRes.Verdict,
+			ReviewerNotes:      reviewRes.Notes,
 			CIStatus:           "not_run",
 			DeploymentStatus:   "setup_required",
 			VerificationNotes:  "Configure least-privilege repository token to enable isolated branch and PR commits",
@@ -210,9 +260,9 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 
 	prTitle := fmt.Sprintf("seo(agent): %s", truncateRunes(task.Title, 90))
 	prBody := fmt.Sprintf(
-		"## Automated SEO Improvement Proposal (Task #%d)\n\n- **Category:** %s\n- **Risk Level:** %s\n- **Target URL(s):** %s\n- **Evidence:** %s\n- **Expected Benefit:** %s\n- **Rollback Plan:** %s\n",
-		task.ID, task.ActionCategory, task.RiskLevel, strings.Join(affectedURLs, ", "),
-		truncateRunes(task.Evidence, 300), task.ExpectedBenefit, task.RollbackPlan,
+		"## Automated SEO Improvement Proposal (Task #%d)\n\n- **Category:** %s\n- **Risk Level:** %s\n- **Author:** %s\n- **Peer Review:** %s (%s) — %s\n- **Target URL(s):** %s\n- **Evidence:** %s\n- **Expected Benefit:** %s\n- **Rollback Plan:** %s\n",
+		task.ID, task.ActionCategory, task.RiskLevel, authorModel, reviewRes.Verdict, reviewRes.ReviewerModel, reviewRes.Notes,
+		strings.Join(affectedURLs, ", "), truncateRunes(task.Evidence, 300), task.ExpectedBenefit, task.RollbackPlan,
 	)
 
 	pr, err := e.github.ApplyBranchCommitAndPR(ctx, owner, repo, baseBranch, branchName, prTitle, prTitle, prBody, changes)
@@ -230,12 +280,15 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 		SiteID: site.ID, TaskID: &task.ID, ApprovalID: approvalID,
 		RepoOwner: owner, RepoName: repo, BaseBranch: baseBranch,
 		BranchName: branchName, CommitSHA: pr.HeadSHA, PRNumber: &prNum, PRURL: pr.HTMLURL,
-		ChangedFilesJSON:   fmt.Sprintf(`["%s"]`, relPath),
-		DiffSummary:        proposalJSON,
-		ValidationOutput:   "Diff security & scope checks passed; PR opened for CI checks",
+		ChangedFilesJSON:   changedPathsJSON,
+		DiffSummary:        reviewDiff,
+		ValidationOutput:   "Diff security, scope checks & peer review passed; PR opened for CI checks",
+		ReviewerModel:      reviewRes.ReviewerModel,
+		ReviewerVerdict:    reviewRes.Verdict,
+		ReviewerNotes:      reviewRes.Notes,
 		CIStatus:           "pending",
 		DeploymentStatus:   "pending",
-		VerificationNotes:  fmt.Sprintf("Opened PR #%d on isolated branch %s", pr.Number, branchName),
+		VerificationNotes:  fmt.Sprintf("Opened PR #%d on isolated branch %s (%s)", pr.Number, branchName, relPath),
 		BeforeSnapshotJSON: string(beforeJSON),
 	})
 	if err != nil {
@@ -261,28 +314,34 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 	}, nil
 }
 
-// VerifyPendingChanges checks CI check-runs, GitHub deployment status, and live website health
-// without claiming deployment success prematurely from a Git push alone.
+// VerifyPendingChanges checks CI check-runs, safely auto-merges verified low-risk PRs when
+// authorized (peer-review + passing CI + AUTO_PUBLISH_ENABLED + AutoMergeLowRiskPR), and confirms live HTTP health.
 func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord) (int, error) {
 	if e.github == nil || (!e.github.IsConfigured() && !e.github.IsWebsiteRepoConfigured()) {
 		return 0, nil
 	}
+	acfg, _ := e.store.GetOrCreateAgentConfig(ctx, site.ID, db.AgentConfigInput{Enabled: true, RequirePRForChanges: true})
 	changes, err := e.store.ListGitHubChanges(ctx, site.ID, 20)
 	if err != nil {
 		return 0, err
 	}
 	updated := 0
 	for _, ch := range changes {
-		if ch.DeploymentStatus != "pending" || ch.CommitSHA == "" {
+		if (ch.DeploymentStatus != "pending" && ch.DeploymentStatus != "merged_deploying") || ch.CommitSHA == "" {
 			continue
 		}
-		ciRes, err := e.github.GetCommitCIStatus(ctx, ch.RepoOwner, ch.RepoName, ch.CommitSHA)
+
+		checkSHA := ch.CommitSHA
+		if ch.DeploymentStatus == "merged_deploying" && ch.MergedCommitSHA != "" {
+			checkSHA = ch.MergedCommitSHA
+		}
+		ciRes, err := e.github.GetCommitCIStatus(ctx, ch.RepoOwner, ch.RepoName, checkSHA)
 		if err != nil {
 			continue
 		}
 		depRes, _ := e.github.GetLatestDeployment(ctx, ch.RepoOwner, ch.RepoName)
 
-		deployStatus := "pending"
+		deployStatus := ch.DeploymentStatus
 		notes := fmt.Sprintf("CI=%s (%s)", ciRes.Status, ciRes.Summary)
 		var verifiedAt *time.Time
 		afterJSON := ""
@@ -292,7 +351,36 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 			deployStatus = "attention_required"
 			notes += " | CI check failure requires review before merge/deploy"
 		case "success":
-			if depRes.Found && strings.EqualFold(depRes.State, "success") {
+			if ch.DeploymentStatus == "pending" && ch.PRNumber != nil && *ch.PRNumber > 0 &&
+				e.cfg.AutoPublishEnabled && acfg.AutoExecuteLowRisk && acfg.AutoMergeLowRiskPR {
+				isLowRisk := true
+				if ch.TaskID != nil {
+					if taskRec, tErr := e.store.GetAgentTaskByID(ctx, *ch.TaskID); tErr == nil {
+						isLowRisk = taskRec.RiskLevel == policy.RiskLow
+					}
+				}
+				peerOK := !acfg.RequirePeerReview || ch.ReviewerVerdict == "approved" || ch.ReviewerVerdict == ""
+				if isLowRisk && peerOK {
+					mergeSHA, mErr := e.github.MergePullRequest(ctx, ch.RepoOwner, ch.RepoName, *ch.PRNumber,
+						fmt.Sprintf("seo(agent): auto-merge PR #%d after CI & peer review", *ch.PRNumber))
+					if mErr == nil {
+						_ = e.store.UpdateGitHubChangeMerged(ctx, ch.ID, mergeSHA, "merged_deploying",
+							fmt.Sprintf("Auto-merged PR #%d (%s); awaiting production deploy verification", *ch.PRNumber, mergeSHA))
+						_ = e.store.InsertAgentDecision(ctx, db.AgentDecisionInput{
+							SiteID: site.ID, TaskID: ch.TaskID, DecisionType: "github_pr_auto_merged",
+							Outcome: "completed", Rationale: fmt.Sprintf("Auto-merged PR #%d cleanly into %s (%s) after passing CI", *ch.PRNumber, ch.BaseBranch, mergeSHA),
+							PolicyRule: "ci_and_peer_review_passed", RiskLevel: policy.RiskLow, ActorType: "agent",
+						})
+						updated++
+						continue
+					}
+					notes += " | Auto-merge deferred: " + mErr.Error()
+				}
+			}
+
+			readyToVerifyLive := (depRes.Found && strings.EqualFold(depRes.State, "success")) ||
+				(ch.DeploymentStatus == "merged_deploying" && ciRes.Status == "success" && (!depRes.Found || strings.EqualFold(depRes.State, "success")))
+			if readyToVerifyLive {
 				snap := monitor.LivePageSnapshot{Healthy: true}
 				if e.monitor != nil {
 					snap = e.monitor.ProbeURL(ctx, site, site.BaseURL)
@@ -303,7 +391,11 @@ func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord)
 					deployStatus = "verified"
 					now := time.Now().UTC()
 					verifiedAt = &now
-					notes += fmt.Sprintf(" | Deployment verified (%s) HTTP=%d", depRes.Environment, snap.StatusCode)
+					envLabel := depRes.Environment
+					if envLabel == "" {
+						envLabel = "production"
+					}
+					notes += fmt.Sprintf(" | Deployment verified (%s) HTTP=%d", envLabel, snap.StatusCode)
 				} else {
 					deployStatus = "attention_required"
 					notes += fmt.Sprintf(" | Live post-deploy probe unhealthy: %s", snap.CheckError)

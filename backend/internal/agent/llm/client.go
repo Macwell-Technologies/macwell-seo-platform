@@ -29,6 +29,7 @@ var (
 // CompletionResult represents a bounded, sanitized LLM response.
 type CompletionResult struct {
 	Content          string  `json:"content"`
+	ProviderName     string  `json:"provider_name,omitempty"`
 	ModelUsed        string  `json:"model_used"`
 	UsedFallback     bool    `json:"used_fallback"`
 	PromptTokens     uint32  `json:"prompt_tokens"`
@@ -36,6 +37,24 @@ type CompletionResult struct {
 	TotalTokens      uint32  `json:"total_tokens"`
 	EstimatedCostUSD float64 `json:"estimated_cost_usd"`
 	LatencyMS        uint32  `json:"latency_ms"`
+}
+
+// ProviderSummary exposes non-sensitive multi-provider readiness details.
+type ProviderSummary struct {
+	Name          string `json:"name"`
+	Role          string `json:"role"`
+	Model         string `json:"model"`
+	FallbackModel string `json:"fallback_model,omitempty"`
+	Configured    bool   `json:"configured"`
+}
+
+// PeerReviewResult captures the outcome of independent verification before PR creation/merge.
+type PeerReviewResult struct {
+	Approved      bool   `json:"approved"`
+	Verdict       string `json:"verdict"` // approved | rejected
+	ReviewerModel string `json:"reviewer_model"`
+	Mode          string `json:"mode"` // cross_model_ai_review | deterministic_guard | deterministic_fallback
+	Notes         string `json:"notes"`
 }
 
 // Client calls an optional OpenAI-compatible LiteLLM gateway safely.
@@ -65,18 +84,80 @@ func (c *Client) IsConfigured() bool {
 	return c != nil && c.cfg.LiteLLMConfigured()
 }
 
-// Status returns non-sensitive LiteLLM configuration & today's token budget status.
+// ProvidersSummary returns configured OpenAI-compatible AI providers without exposing keys or base URLs.
+func (c *Client) ProvidersSummary() []ProviderSummary {
+	if c == nil {
+		return nil
+	}
+	raw := c.cfg.AIProviders()
+	out := make([]ProviderSummary, 0, len(raw))
+	for _, p := range raw {
+		out = append(out, ProviderSummary{
+			Name:          p.Name,
+			Role:          p.Role,
+			Model:         p.Model,
+			FallbackModel: p.FallbackModel,
+			Configured:    true,
+		})
+	}
+	return out
+}
+
+// HasIndependentReviewer reports whether a dedicated reviewer provider/model (or secondary distinct model) is configured.
+func (c *Client) HasIndependentReviewer() bool {
+	if c == nil {
+		return false
+	}
+	_, ok := c.selectReviewerProvider(c.cfg.LiteLLMModel)
+	return ok
+}
+
+func (c *Client) selectReviewerProvider(authorModel string) (config.AIProviderConfig, bool) {
+	if c == nil {
+		return config.AIProviderConfig{}, false
+	}
+	providers := c.cfg.AIProviders()
+	for _, p := range providers {
+		if p.Role == "reviewer" {
+			return p, true
+		}
+	}
+	for _, p := range providers {
+		if p.Role == "pool" && (!strings.EqualFold(p.Model, authorModel) || !strings.EqualFold(p.BaseURL, c.cfg.LiteLLMBaseURL)) {
+			return p, true
+		}
+	}
+	// If only a primary fallback model exists that differs from authorModel, use it as secondary verifier.
+	if strings.TrimSpace(c.cfg.LiteLLMFallbackModel) != "" &&
+		!strings.EqualFold(strings.TrimSpace(c.cfg.LiteLLMFallbackModel), strings.TrimSpace(authorModel)) &&
+		c.cfg.LiteLLMBaseURL != "" && c.cfg.LiteLLMAPIKey != "" {
+		return config.AIProviderConfig{
+			Name:    "primary-fallback-verifier",
+			Role:    "reviewer",
+			BaseURL: c.cfg.LiteLLMBaseURL,
+			APIKey:  c.cfg.LiteLLMAPIKey,
+			Model:   c.cfg.LiteLLMFallbackModel,
+		}, true
+	}
+	return config.AIProviderConfig{}, false
+}
+
+// Status returns non-sensitive LiteLLM & multi-provider configuration + today's token budget status.
 func (c *Client) Status(ctx context.Context) map[string]any {
+	rev, hasRev := c.selectReviewerProvider(c.cfg.LiteLLMModel)
 	out := map[string]any{
-		"configured":              c.IsConfigured(),
-		"model":                   c.cfg.LiteLLMModel,
-		"fallback_model":          c.cfg.LiteLLMFallbackModel,
-		"daily_token_budget":      c.cfg.LiteLLMDailyTokenBudget,
-		"daily_cost_budget_usd":   c.cfg.LiteLLMDailyCostBudget,
-		"timeout_seconds":         int(c.cfg.LiteLLMTimeout.Seconds()),
-		"base_url_configured":     c.cfg.LiteLLMBaseURL != "",
-		"usage_today":             db.LLMUsageSummary{UsageDate: time.Now().UTC().Format("2006-01-02")},
-		"budget_remaining_tokens": c.cfg.LiteLLMDailyTokenBudget,
+		"configured":               c.IsConfigured(),
+		"model":                    c.cfg.LiteLLMModel,
+		"fallback_model":           c.cfg.LiteLLMFallbackModel,
+		"peer_reviewer_configured": hasRev,
+		"peer_reviewer_model":      rev.Model,
+		"providers":                c.ProvidersSummary(),
+		"daily_token_budget":       c.cfg.LiteLLMDailyTokenBudget,
+		"daily_cost_budget_usd":    c.cfg.LiteLLMDailyCostBudget,
+		"timeout_seconds":          int(c.cfg.LiteLLMTimeout.Seconds()),
+		"base_url_configured":      c.cfg.LiteLLMBaseURL != "",
+		"usage_today":              db.LLMUsageSummary{UsageDate: time.Now().UTC().Format("2006-01-02")},
+		"budget_remaining_tokens":  c.cfg.LiteLLMDailyTokenBudget,
 	}
 	if c.store != nil {
 		if sum, err := c.store.GetDailyLLMUsageSummary(ctx, time.Now().UTC()); err == nil {
@@ -93,30 +174,14 @@ func (c *Client) Status(ctx context.Context) map[string]any {
 	return out
 }
 
-// AnalyzeUntrustedSEOData requests bounded explanatory or drafting help without exposing secrets
-// and wrapping external snippets inside strict untrusted-data boundaries.
+// AnalyzeUntrustedSEOData requests bounded explanatory or drafting help across configured
+// OpenAI-compatible providers (Author -> fallback -> secondary pool) within strict safety caps.
 func (c *Client) AnalyzeUntrustedSEOData(ctx context.Context, siteID *uint64, purpose, systemTask, untrustedData string) (CompletionResult, error) {
 	if !c.IsConfigured() {
 		return CompletionResult{}, ErrNotConfigured
 	}
-	base, err := url.Parse(c.cfg.LiteLLMBaseURL)
-	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
-		return CompletionResult{}, errors.New("invalid LITELLM_BASE_URL")
-	}
-
-	if c.store != nil {
-		sum, err := c.store.GetDailyLLMUsageSummary(ctx, time.Now().UTC())
-		if err == nil {
-			overTokens := c.cfg.LiteLLMDailyTokenBudget > 0 && sum.TotalTokens >= uint64(c.cfg.LiteLLMDailyTokenBudget) // #nosec G115 -- checked > 0
-			overCost := c.cfg.LiteLLMDailyCostBudget > 0 && sum.EstimatedCostUSD >= c.cfg.LiteLLMDailyCostBudget
-			if overTokens || overCost {
-				_ = c.store.RecordLLMUsage(ctx, db.LLMUsageInput{
-					SiteID: siteID, UsageDate: time.Now().UTC(), ProviderModel: c.cfg.LiteLLMModel,
-					Purpose: purpose, Status: "budget_blocked", ErrorMessage: ErrBudgetExceeded.Error(),
-				})
-				return CompletionResult{}, ErrBudgetExceeded
-			}
-		}
+	if err := c.checkDailyBudget(ctx, siteID, c.cfg.LiteLLMModel, purpose); err != nil {
+		return CompletionResult{}, err
 	}
 
 	sanitizedData, injected := policy.SanitizeUntrustedContent(untrustedData, 4000)
@@ -124,40 +189,43 @@ func (c *Client) AnalyzeUntrustedSEOData(ctx context.Context, siteID *uint64, pu
 		c.log.Warn("prompt-injection pattern sanitized from untrusted external SEO payload", "purpose", purpose)
 	}
 
-	models := []string{c.cfg.LiteLLMModel}
-	if fb := strings.TrimSpace(c.cfg.LiteLLMFallbackModel); fb != "" && fb != c.cfg.LiteLLMModel {
-		models = append(models, fb)
+	type candidateTarget struct {
+		providerName string
+		baseURL      string
+		apiKey       string
+		model        string
+	}
+	var targets []candidateTarget
+	for _, p := range c.cfg.AIProviders() {
+		if p.Role == "reviewer" {
+			continue // keep dedicated reviewer isolated for independent verification
+		}
+		targets = append(targets, candidateTarget{p.Name, p.BaseURL, p.APIKey, p.Model})
+		if fb := strings.TrimSpace(p.FallbackModel); fb != "" && fb != p.Model {
+			targets = append(targets, candidateTarget{p.Name, p.BaseURL, p.APIKey, fb})
+		}
+	}
+	if len(targets) == 0 {
+		for _, p := range c.cfg.AIProviders() {
+			targets = append(targets, candidateTarget{p.Name, p.BaseURL, p.APIKey, p.Model})
+		}
 	}
 
 	var lastErr error
-	for idx, model := range models {
-		res, statusLabel, callErr := c.callModel(ctx, base.String(), model, systemTask, sanitizedData)
-		res.UsedFallback = idx > 0
-		if c.store != nil {
-			errMsg := ""
-			if callErr != nil {
-				errMsg = callErr.Error()
-			}
-			_ = c.store.RecordLLMUsage(ctx, db.LLMUsageInput{
-				SiteID:           siteID,
-				UsageDate:        time.Now().UTC(),
-				ProviderModel:    model,
-				Purpose:          purpose,
-				PromptTokens:     res.PromptTokens,
-				CompletionTokens: res.CompletionTokens,
-				TotalTokens:      res.TotalTokens,
-				EstimatedCostUSD: res.EstimatedCostUSD,
-				UsedFallback:     res.UsedFallback,
-				Status:           statusLabel,
-				LatencyMS:        res.LatencyMS,
-				ErrorMessage:     errMsg,
-			})
+	for idx, tgt := range targets {
+		base, err := url.Parse(tgt.baseURL)
+		if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
+			lastErr = errors.New("invalid AI provider base URL")
+			continue
 		}
+		res, statusLabel, callErr := c.callModelWithCreds(ctx, base.String(), tgt.apiKey, tgt.model, systemTask, sanitizedData)
+		res.ProviderName = tgt.providerName
+		res.UsedFallback = idx > 0
+		c.recordUsage(ctx, siteID, tgt.model, purpose, statusLabel, res, callErr)
 		if callErr == nil {
 			return res, nil
 		}
 		lastErr = callErr
-		// Stop retrying if budget/auth failed cleanly rather than transient rate limit/5xx.
 		if statusLabel != "rate_limited" && statusLabel != "error" {
 			break
 		}
@@ -165,7 +233,182 @@ func (c *Client) AnalyzeUntrustedSEOData(ctx context.Context, siteID *uint64, pu
 	return CompletionResult{}, lastErr
 }
 
-func (c *Client) callModel(ctx context.Context, baseURL, model, systemTask, untrustedData string) (CompletionResult, string, error) {
+// PeerReviewChange runs deterministic validation first and then invokes an independent reviewer model
+// (distinct from authorModel) whenever configured to cross-check SEO changes before PR creation or merge.
+func (c *Client) PeerReviewChange(ctx context.Context, siteID *uint64, authorModel, actionCategory, affectedURLs, proposedDiff, evidence string) PeerReviewResult {
+	// 1. Deterministic quality, security, and non-fabrication checks always execute first.
+	if strings.TrimSpace(proposedDiff) == "" {
+		return PeerReviewResult{
+			Approved: false, Verdict: "rejected", ReviewerModel: "deterministic-validator",
+			Mode: "deterministic_guard", Notes: "Rejected: empty change diff.",
+		}
+	}
+	if policy.DetectPromptInjection(proposedDiff) {
+		return PeerReviewResult{
+			Approved: false, Verdict: "rejected", ReviewerModel: "deterministic-validator",
+			Mode: "deterministic_guard", Notes: "Rejected: prompt-injection or shell directive pattern found in proposed diff.",
+		}
+	}
+	lowerDiff := strings.ToLower(proposedDiff)
+	for _, banned := range []string{"guaranteed #1", "100% guaranteed", "best in the world", "fake testimonial", "lorem ipsum"} {
+		if strings.Contains(lowerDiff, banned) {
+			return PeerReviewResult{
+				Approved: false, Verdict: "rejected", ReviewerModel: "deterministic-validator",
+				Mode: "deterministic_guard", Notes: "Rejected: prohibited hyperbolic/unverified claim phrase detected (" + banned + ").",
+			}
+		}
+	}
+
+	// Validate seo-overrides.json metadata bounds if JSON overrides are present.
+	var ovDoc struct {
+		Routes map[string]struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		} `json:"routes"`
+	}
+	if json.Unmarshal([]byte(proposedDiff), &ovDoc) == nil && len(ovDoc.Routes) > 0 {
+		for route, item := range ovDoc.Routes {
+			if len([]rune(strings.TrimSpace(item.Title))) > 85 {
+				return PeerReviewResult{
+					Approved: false, Verdict: "rejected", ReviewerModel: "deterministic-validator",
+					Mode: "deterministic_guard", Notes: "Rejected: route " + route + " title exceeds safe 85-char limit.",
+				}
+			}
+			if len([]rune(strings.TrimSpace(item.Description))) > 175 {
+				return PeerReviewResult{
+					Approved: false, Verdict: "rejected", ReviewerModel: "deterministic-validator",
+					Mode: "deterministic_guard", Notes: "Rejected: route " + route + " description exceeds safe 175-char limit.",
+				}
+			}
+		}
+	}
+
+	// 2. Select an independent Reviewer LLM if configured.
+	rev, hasRev := c.selectReviewerProvider(authorModel)
+	if !hasRev {
+		return PeerReviewResult{
+			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
+			Mode: "deterministic_fallback", Notes: "Deterministic safety & length checks passed (no separate AI reviewer model configured).",
+		}
+	}
+	if err := c.checkDailyBudget(ctx, siteID, rev.Model, "peer_review"); err != nil {
+		return PeerReviewResult{
+			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
+			Mode: "deterministic_fallback", Notes: "Deterministic safety checks passed; AI reviewer skipped due to daily budget cap.",
+		}
+	}
+	base, err := url.Parse(rev.BaseURL)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
+		return PeerReviewResult{
+			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
+			Mode: "deterministic_fallback", Notes: "Deterministic checks passed; invalid reviewer base URL.",
+		}
+	}
+
+	reviewInput, _ := policy.SanitizeUntrustedContent(
+		"Action Category: "+actionCategory+"\nAffected URLs: "+affectedURLs+"\nEvidence: "+evidence+"\nProposed Change Diff:\n"+proposedDiff,
+		3800,
+	)
+	taskPrompt := `Independently review this SEO change for Macwell Technologies. Reject if it invents unverified client claims, statistics, pricing, fake testimonials, breaks JSON, stuffs keywords unnaturally, or touches unsafe paths. Reply STRICTLY as single JSON object with keys {"verdict":"approved"|"rejected","reason":"short factual reason"}.`
+
+	res, statusLabel, callErr := c.callModelWithCreds(ctx, base.String(), rev.APIKey, rev.Model, taskPrompt, reviewInput)
+	c.recordUsage(ctx, siteID, rev.Model, "peer_review", statusLabel, res, callErr)
+	if callErr != nil {
+		return PeerReviewResult{
+			Approved: true, Verdict: "approved", ReviewerModel: "deterministic-validator",
+			Mode: "deterministic_fallback", Notes: "Deterministic safety checks passed; independent reviewer model temporarily unavailable (" + statusLabel + ").",
+		}
+	}
+
+	cleaned := strings.TrimSpace(res.Content)
+	cleaned = strings.TrimPrefix(cleaned, "```json")
+	cleaned = strings.TrimPrefix(cleaned, "```")
+	cleaned = strings.TrimSuffix(cleaned, "```")
+	cleaned = strings.TrimSpace(cleaned)
+
+	var aiVerdict struct {
+		Verdict string `json:"verdict"`
+		Reason  string `json:"reason"`
+	}
+	if uErr := json.Unmarshal([]byte(cleaned), &aiVerdict); uErr != nil {
+		// If reviewer didn't return valid JSON, inspect conservatively without falsely blocking safe deterministic diffs unless explicitly rejected.
+		if strings.Contains(strings.ToLower(cleaned), `"rejected"`) || strings.HasPrefix(strings.ToLower(cleaned), "reject") {
+			return PeerReviewResult{
+				Approved: false, Verdict: "rejected", ReviewerModel: rev.Model,
+				Mode: "cross_model_ai_review", Notes: cleaned,
+			}
+		}
+		return PeerReviewResult{
+			Approved: true, Verdict: "approved", ReviewerModel: rev.Model,
+			Mode: "cross_model_ai_review", Notes: "Reviewer passed with summary: " + cleaned,
+		}
+	}
+
+	if strings.EqualFold(strings.TrimSpace(aiVerdict.Verdict), "rejected") {
+		reason := strings.TrimSpace(aiVerdict.Reason)
+		if reason == "" {
+			reason = "Rejected by independent reviewer model."
+		}
+		return PeerReviewResult{
+			Approved: false, Verdict: "rejected", ReviewerModel: rev.Model,
+			Mode: "cross_model_ai_review", Notes: reason,
+		}
+	}
+	notes := strings.TrimSpace(aiVerdict.Reason)
+	if notes == "" {
+		notes = "Verified by independent peer-reviewer model."
+	}
+	return PeerReviewResult{
+		Approved: true, Verdict: "approved", ReviewerModel: rev.Model,
+		Mode: "cross_model_ai_review", Notes: notes,
+	}
+}
+
+func (c *Client) checkDailyBudget(ctx context.Context, siteID *uint64, model, purpose string) error {
+	if c.store == nil {
+		return nil
+	}
+	sum, err := c.store.GetDailyLLMUsageSummary(ctx, time.Now().UTC())
+	if err != nil {
+		return nil
+	}
+	overTokens := c.cfg.LiteLLMDailyTokenBudget > 0 && sum.TotalTokens >= uint64(c.cfg.LiteLLMDailyTokenBudget) // #nosec G115 -- checked > 0
+	overCost := c.cfg.LiteLLMDailyCostBudget > 0 && sum.EstimatedCostUSD >= c.cfg.LiteLLMDailyCostBudget
+	if overTokens || overCost {
+		_ = c.store.RecordLLMUsage(ctx, db.LLMUsageInput{
+			SiteID: siteID, UsageDate: time.Now().UTC(), ProviderModel: model,
+			Purpose: purpose, Status: "budget_blocked", ErrorMessage: ErrBudgetExceeded.Error(),
+		})
+		return ErrBudgetExceeded
+	}
+	return nil
+}
+
+func (c *Client) recordUsage(ctx context.Context, siteID *uint64, model, purpose, statusLabel string, res CompletionResult, callErr error) {
+	if c.store == nil {
+		return
+	}
+	errMsg := ""
+	if callErr != nil {
+		errMsg = callErr.Error()
+	}
+	_ = c.store.RecordLLMUsage(ctx, db.LLMUsageInput{
+		SiteID:           siteID,
+		UsageDate:        time.Now().UTC(),
+		ProviderModel:    model,
+		Purpose:          purpose,
+		PromptTokens:     res.PromptTokens,
+		CompletionTokens: res.CompletionTokens,
+		TotalTokens:      res.TotalTokens,
+		EstimatedCostUSD: res.EstimatedCostUSD,
+		UsedFallback:     res.UsedFallback,
+		Status:           statusLabel,
+		LatencyMS:        res.LatencyMS,
+		ErrorMessage:     errMsg,
+	})
+}
+
+func (c *Client) callModelWithCreds(ctx context.Context, baseURL, apiKey, model, systemTask, untrustedData string) (CompletionResult, string, error) {
 	maxTokens := c.cfg.LiteLLMMaxTokens
 	if maxTokens <= 0 || maxTokens > 4000 {
 		maxTokens = 1200
@@ -200,7 +443,7 @@ func (c *Client) callModel(ctx context.Context, baseURL, model, systemTask, untr
 		return CompletionResult{}, "error", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.cfg.LiteLLMAPIKey)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
 
 	resp, err := c.httpClient.Do(req)                                // #nosec G107 -- endpoint derived from administrator LITELLM_BASE_URL
 	latency := uint32(maxInt64(0, time.Since(start).Milliseconds())) // #nosec G115 -- non-negative latency

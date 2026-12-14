@@ -83,6 +83,8 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 	cfg.GitHubToken = "gh-token-secret-789"
 	cfg.WebsiteRepoToken = "website-repo-token-secret-555"
 	cfg.LiteLLMAPIKey = "litellm-secret-key-012"
+	cfg.AIReviewerAPIKey = "reviewer-secret-key-888"
+	cfg.AISecondaryAPIKey = "secondary-secret-key-999"
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 	log.Info("config loaded", "config", cfg)
@@ -97,6 +99,8 @@ func TestConfigLogValueRedactsSecrets(t *testing.T) {
 		cfg.GitHubToken,
 		cfg.WebsiteRepoToken,
 		cfg.LiteLLMAPIKey,
+		cfg.AIReviewerAPIKey,
+		cfg.AISecondaryAPIKey,
 	} {
 		if strings.Contains(out, secret) {
 			t.Fatalf("secret leaked in structured logs: %s", out)

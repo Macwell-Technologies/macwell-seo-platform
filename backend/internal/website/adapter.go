@@ -4,13 +4,35 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/config"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/github"
 )
+
+// OverridesFilePath is the structured Next.js SEO metadata override file managed in the website repo.
+const OverridesFilePath = "src/data/seo-overrides.json"
+
+// RouteOverride defines validated SEO metadata adjustments for a specific Next.js route.
+type RouteOverride struct {
+	Title         string `json:"title,omitempty"`
+	Description   string `json:"description,omitempty"`
+	Keywords      string `json:"keywords,omitempty"`
+	UpdatedByTask uint64 `json:"updated_by_task,omitempty"`
+	UpdatedAt     string `json:"updated_at,omitempty"`
+	EvidenceNote  string `json:"evidence_note,omitempty"`
+}
+
+// SEOOverridesDocument holds all live route SEO overrides applied to the Next.js site.
+type SEOOverridesDocument struct {
+	SchemaVersion int                      `json:"schema_version"`
+	UpdatedAt     string                   `json:"updated_at"`
+	Routes        map[string]RouteOverride `json:"routes"`
+}
 
 // KnownNextJSTSSEOFiles lists the inspected SEO-critical files in the separate
 // Next.js TypeScript + pnpm website repository (Macwell website).
@@ -183,6 +205,155 @@ func (a *Adapter) PrepareProposalChange(task db.AgentTaskRecord, site db.SiteRec
 		Path:    fmt.Sprintf("seo-agent/proposals/website-task-%d.json", task.ID),
 		Content: string(encoded) + "\n",
 	}
+}
+
+// PrepareLiveSEOChanges reads existing src/data/seo-overrides.json from the target website repository,
+// applies an evidence-backed optimization (using optional Author LLM when configured, with deterministic
+// bounds checking), and returns both the live overrides file update and proposal audit artifact.
+func (a *Adapter) PrepareLiveSEOChanges(
+	ctx context.Context,
+	task db.AgentTaskRecord,
+	site db.SiteRecord,
+	affectedURLs []string,
+	rawProposalJSON string,
+	llmClient *llm.Client,
+) (changes []github.FileChange, authorModel string, reviewDiff string) {
+	propChange := a.PrepareProposalChange(task, site, affectedURLs, rawProposalJSON)
+
+	cat := strings.ToLower(strings.TrimSpace(task.ActionCategory))
+	supportsLiveOverride := cat == "meta_title" || cat == "meta_description" || cat == "metadata_fix" ||
+		cat == "content_factual_clarity" || cat == "heading_hierarchy" || cat == "competitor_content_gap"
+	if !supportsLiveOverride || !a.IsConfigured() {
+		return []github.FileChange{propChange}, "deterministic-planner", propChange.Content
+	}
+
+	owner, repo, branch, _ := a.TargetSpec()
+	doc := SEOOverridesDocument{
+		SchemaVersion: 1,
+		Routes:        map[string]RouteOverride{},
+	}
+	if existingRaw, _, err := a.gh.GetFileContent(ctx, owner, repo, branch, OverridesFilePath); err == nil {
+		var parsed SEOOverridesDocument
+		if json.Unmarshal([]byte(existingRaw), &parsed) == nil {
+			if parsed.SchemaVersion == 0 {
+				parsed.SchemaVersion = 1
+			}
+			if parsed.Routes == nil {
+				parsed.Routes = map[string]RouteOverride{}
+			}
+			doc = parsed
+		}
+	}
+
+	routePath := normalizeRoutePath(affectedURLs)
+	nowStr := time.Now().UTC().Format(time.RFC3339)
+	entry := doc.Routes[routePath]
+	entry.UpdatedByTask = task.ID
+	entry.UpdatedAt = nowStr
+	entry.EvidenceNote = truncatePlain(task.Evidence, 220)
+
+	// Generate candidate title/description deterministically, optionally refined by Author LLM.
+	titleCand, descCand := deterministicRouteSuggestion(routePath, task)
+	authorModel = "deterministic-seo-engine"
+
+	if llmClient != nil && llmClient.IsConfigured() {
+		prompt := `Produce concise, factual SEO metadata JSON for a Macwell Technologies Next.js page. Never invent client counts, pricing, or fake claims. Output ONLY JSON {"title":"<=60 chars","description":"110-155 chars"}.`
+		input := fmt.Sprintf("Route: %s\nTask: %s\nCategory: %s\nEvidence: %s\nSuggestion: %s",
+			routePath, task.Title, task.ActionCategory, task.Evidence, task.Description)
+		siteIDCopy := site.ID
+		if res, err := llmClient.AnalyzeUntrustedSEOData(ctx, &siteIDCopy, "website_seo_draft", prompt, input); err == nil {
+			authorModel = res.ModelUsed
+			rawJSON := strings.TrimSpace(res.Content)
+			rawJSON = strings.TrimPrefix(rawJSON, "```json")
+			rawJSON = strings.TrimPrefix(rawJSON, "```")
+			rawJSON = strings.TrimSuffix(rawJSON, "```")
+			var aiMeta struct {
+				Title       string `json:"title"`
+				Description string `json:"description"`
+			}
+			if json.Unmarshal([]byte(strings.TrimSpace(rawJSON)), &aiMeta) == nil {
+				if tLen := len([]rune(strings.TrimSpace(aiMeta.Title))); tLen >= 18 && tLen <= 70 {
+					titleCand = strings.TrimSpace(aiMeta.Title)
+				}
+				if dLen := len([]rune(strings.TrimSpace(aiMeta.Description))); dLen >= 60 && dLen <= 165 {
+					descCand = strings.TrimSpace(aiMeta.Description)
+				}
+			}
+		}
+	}
+
+	if cat == "meta_title" || cat == "metadata_fix" || entry.Title == "" {
+		entry.Title = titleCand
+	}
+	if cat == "meta_description" || cat == "metadata_fix" || cat == "content_factual_clarity" || cat == "competitor_content_gap" || entry.Description == "" {
+		entry.Description = descCand
+	}
+	doc.UpdatedAt = nowStr
+	doc.Routes[routePath] = entry
+
+	ovBytes, _ := json.MarshalIndent(doc, "", "  ")
+	ovContent := string(ovBytes) + "\n"
+	ovChange := github.FileChange{Path: OverridesFilePath, Content: ovContent}
+	return []github.FileChange{ovChange, propChange}, authorModel, ovContent
+}
+
+func normalizeRoutePath(urls []string) string {
+	for _, raw := range urls {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if strings.HasPrefix(raw, "/") {
+			if raw == "/" {
+				return "/"
+			}
+			return strings.TrimRight(raw, "/")
+		}
+		if u, err := url.Parse(raw); err == nil && u.Path != "" {
+			if u.Path == "/" {
+				return "/"
+			}
+			return strings.TrimRight(u.Path, "/")
+		}
+	}
+	return "/"
+}
+
+func deterministicRouteSuggestion(routePath string, task db.AgentTaskRecord) (string, string) {
+	label := strings.Trim(routePath, "/")
+	if label == "" {
+		label = "Custom Software & SaaS Engineering"
+	} else {
+		parts := strings.Split(label, "/")
+		last := strings.ReplaceAll(parts[len(parts)-1], "-", " ")
+		label = capitalizeWords(last)
+	}
+	title := truncatePlain(label+" | Macwell Technologies", 65)
+	desc := strings.TrimSpace(task.Description)
+	if len([]rune(desc)) < 65 {
+		desc = "Macwell Technologies delivers production-grade " + strings.ToLower(label) + ", custom software, web & mobile applications, and reliable API architectures."
+	}
+	return title, truncatePlain(desc, 158)
+}
+
+func capitalizeWords(s string) string {
+	words := strings.Fields(s)
+	for i, w := range words {
+		if len(w) > 0 {
+			r := []rune(w)
+			words[i] = strings.ToUpper(string(r[:1])) + string(r[1:])
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+func truncatePlain(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	rs := []rune(s)
+	if len(rs) <= maxRunes {
+		return s
+	}
+	return strings.TrimSpace(string(rs[:maxRunes]))
 }
 
 func fallbackJSONObject(raw string) string {

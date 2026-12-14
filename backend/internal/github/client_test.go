@@ -160,3 +160,45 @@ func TestGitHubSeparateWebsiteRepoIsolationAndGetFileContent(t *testing.T) {
 		t.Fatalf("GetFileContent failed: content=%q sha=%q err=%v", content, sha, err)
 	}
 }
+
+func TestMergePullRequestRequiresPassingCI(t *testing.T) {
+	ciState := "failure"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/pulls/12":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"state": "open",
+				"head":  map[string]string{"sha": "headsha999"},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/savangajera7/macwell/commits/headsha999/check-runs":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"check_runs":  []map[string]string{{"name": "build", "status": "completed", "conclusion": ciState}},
+			})
+		case r.Method == http.MethodPut && r.URL.Path == "/repos/savangajera7/macwell/pulls/12/merge":
+			_ = json.NewEncoder(w).Encode(map[string]any{"merged": true, "sha": "mergedsha123"})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cfg := config.Config{
+		GitHubAPIBaseURL:  srv.URL,
+		WebsiteRepoOwner:  "savangajera7",
+		WebsiteRepoName:   "macwell",
+		WebsiteRepoBranch: "main",
+		WebsiteRepoToken:  "web-tok",
+	}
+	cl := NewClient(cfg, nil)
+
+	if _, err := cl.MergePullRequest(context.Background(), "savangajera7", "macwell", 12, "seo: auto-merge"); err == nil {
+		t.Fatal("expected failed CI to block PR auto-merge")
+	}
+
+	ciState = "success"
+	mergeSHA, err := cl.MergePullRequest(context.Background(), "savangajera7", "macwell", 12, "seo: auto-merge")
+	if err != nil || mergeSHA != "mergedsha123" {
+		t.Fatalf("expected clean merge after passing CI, got sha=%q err=%v", mergeSHA, err)
+	}
+}

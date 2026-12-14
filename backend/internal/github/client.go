@@ -433,6 +433,57 @@ func (c *Client) GetCommitCIStatus(ctx context.Context, owner, repo, sha string)
 	return CIStatusResult{Status: "success", TotalCount: out.TotalCount, Summary: fmt.Sprintf("All %d check run(s) passed", out.TotalCount)}, nil
 }
 
+// MergePullRequest squashes an open pull request into its base branch strictly after
+// confirming all GitHub CI check-runs have passed cleanly for its current head SHA.
+func (c *Client) MergePullRequest(ctx context.Context, owner, repo string, prNumber uint32, commitTitle string) (string, error) {
+	if prNumber == 0 {
+		return "", errors.New("pull request number must be positive")
+	}
+	token, err := c.tokenForRepo(owner, repo)
+	if err != nil {
+		return "", err
+	}
+	var prMeta struct {
+		State string `json:"state"`
+		Head  struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
+	}
+	if err := c.doJSONWithToken(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%d", url.PathEscape(owner), url.PathEscape(repo), prNumber), nil, &prMeta); err != nil {
+		return "", fmt.Errorf("inspect pull request #%d: %w", prNumber, err)
+	}
+	if !strings.EqualFold(prMeta.State, "open") {
+		return "", fmt.Errorf("pull request #%d is %s, not open", prNumber, prMeta.State)
+	}
+	if strings.TrimSpace(prMeta.Head.SHA) == "" {
+		return "", fmt.Errorf("pull request #%d missing head SHA", prNumber)
+	}
+
+	ci, err := c.GetCommitCIStatus(ctx, owner, repo, prMeta.Head.SHA)
+	if err != nil {
+		return "", fmt.Errorf("verify CI status before merge: %w", err)
+	}
+	if ci.TotalCount == 0 || ci.Status != "success" {
+		return "", fmt.Errorf("refusing auto-merge for PR #%d: CI status=%s (%s)", prNumber, ci.Status, ci.Summary)
+	}
+
+	var mergeResp struct {
+		Merged bool   `json:"merged"`
+		SHA    string `json:"sha"`
+	}
+	if err := c.doJSONWithToken(ctx, token, http.MethodPut, fmt.Sprintf("/repos/%s/%s/pulls/%d/merge", url.PathEscape(owner), url.PathEscape(repo), prNumber), map[string]any{
+		"commit_title": commitTitle,
+		"sha":          prMeta.Head.SHA,
+		"merge_method": "squash",
+	}, &mergeResp); err != nil {
+		return "", fmt.Errorf("merge pull request #%d: %w", prNumber, err)
+	}
+	if !mergeResp.Merged {
+		return "", fmt.Errorf("github declined merge for PR #%d", prNumber)
+	}
+	return mergeResp.SHA, nil
+}
+
 // GetLatestDeployment inspects the latest GitHub Deployment and its newest status.
 func (c *Client) GetLatestDeployment(ctx context.Context, owner, repo string) (DeploymentResult, error) {
 	token, err := c.tokenForRepo(owner, repo)

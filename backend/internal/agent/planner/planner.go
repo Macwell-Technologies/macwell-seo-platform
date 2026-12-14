@@ -259,6 +259,38 @@ func (p *Planner) BuildAndEnqueuePlan(ctx context.Context, site db.SiteRecord, a
 		break
 	}
 
+	// 4. Competitor content/service pillar gaps -> low-risk factual website SEO clarity tasks.
+	if compOpps, _, oErr := p.store.ListSEOOpportunities(ctx, db.SEOOpportunityFilter{SiteID: site.ID, Category: "competitor_content_gap", Status: "open", Limit: 10}); oErr == nil {
+		for _, co := range compOpps {
+			idemKey := crypto.HashTokenSHA256(fmt.Sprintf("%d|comp_gap|%s", site.ID, co.OpportunityKey))
+			refID := co.ID
+			actionCat := "content_factual_clarity"
+			candidates = append(candidates, db.AgentTaskInput{
+				SiteID:             site.ID,
+				IdempotencyKey:     idemKey,
+				SourceType:         "competitor_gap",
+				SourceRefID:        &refID,
+				ActionCategory:     actionCat,
+				Title:              co.Title,
+				Description:        co.RecommendedAction,
+				Evidence:           co.Evidence,
+				ObservedFactsJSON:  co.ScoreInputsJSON,
+				AffectedURLsJSON:   co.AffectedPagesJSON,
+				ExpectedBenefit:    co.ExpectedBenefit,
+				Confidence:         co.Confidence,
+				Severity:           "medium",
+				PriorityScore:      co.PriorityScore,
+				EstimatedEffort:    "low",
+				RiskLevel:          policy.ClassifyAction(actionCat, 1),
+				RequiredPermission: "policy_evaluated",
+				RollbackPlan:       "Revert src/data/seo-overrides.json PR if post-deploy probe or Search Console regresses.",
+				Status:             "queued",
+				MaxAttempts:        3,
+				CreatedBy:          createdBy,
+			})
+		}
+	}
+
 	genBy := "deterministic"
 	summaryText := fmt.Sprintf("Evaluated %d open findings, %d keyword opportunities, %d PSI audits. Generated %d candidate task(s).", len(findings), len(kwOpps), len(psiAudits), len(candidates))
 	usedLLM := false

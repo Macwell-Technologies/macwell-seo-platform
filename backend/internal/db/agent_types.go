@@ -4,60 +4,69 @@ import "time"
 
 // AgentConfigInput holds defaults when initializing per-site autonomous agent config.
 type AgentConfigInput struct {
-	Enabled               bool
-	AutoExecuteLowRisk    bool
-	AllowMediumRiskAuto   bool
-	RequirePRForChanges   bool
-	AuthorizedRepoOwner   string
-	AuthorizedRepoName    string
-	BaseBranch            string
-	Timezone              string
-	MaxConcurrentTasks    uint8
-	MaxDailyGitHubChanges uint16
-	MemorySoftLimitMB     uint32
-	CPULoadThreshold      float64
-	AllowedAutoCategories string
-	QuietHoursJSON        string
+	Enabled                 bool
+	AutoExecuteLowRisk      bool
+	AllowMediumRiskAuto     bool
+	RequirePRForChanges     bool
+	AutoMergeLowRiskPR      bool
+	RequirePeerReview       bool
+	AutoDiscoverCompetitors bool
+	AuthorizedRepoOwner     string
+	AuthorizedRepoName      string
+	BaseBranch              string
+	Timezone                string
+	MaxConcurrentTasks      uint8
+	MaxDailyGitHubChanges   uint16
+	MemorySoftLimitMB       uint32
+	CPULoadThreshold        float64
+	AllowedAutoCategories   string
+	QuietHoursJSON          string
 }
 
 // AgentConfigUpdate describes mutable configuration updates authorized by admins.
 type AgentConfigUpdate struct {
-	Enabled               *bool    `json:"enabled"`
-	AutoExecuteLowRisk    *bool    `json:"auto_execute_low_risk"`
-	AllowMediumRiskAuto   *bool    `json:"allow_medium_risk_auto"`
-	RequirePRForChanges   *bool    `json:"require_pr_for_changes"`
-	AuthorizedRepoOwner   *string  `json:"authorized_repo_owner"`
-	AuthorizedRepoName    *string  `json:"authorized_repo_name"`
-	BaseBranch            *string  `json:"base_branch"`
-	Timezone              *string  `json:"timezone"`
-	MaxConcurrentTasks    *uint8   `json:"max_concurrent_tasks"`
-	MaxDailyGitHubChanges *uint16  `json:"max_daily_github_changes"`
-	MemorySoftLimitMB     *uint32  `json:"memory_soft_limit_mb"`
-	CPULoadThreshold      *float64 `json:"cpu_load_threshold"`
-	AllowedAutoCategories *string  `json:"allowed_auto_categories_json"`
+	Enabled                 *bool    `json:"enabled"`
+	AutoExecuteLowRisk      *bool    `json:"auto_execute_low_risk"`
+	AllowMediumRiskAuto     *bool    `json:"allow_medium_risk_auto"`
+	RequirePRForChanges     *bool    `json:"require_pr_for_changes"`
+	AutoMergeLowRiskPR      *bool    `json:"auto_merge_low_risk_pr"`
+	RequirePeerReview       *bool    `json:"require_peer_review"`
+	AutoDiscoverCompetitors *bool    `json:"auto_discover_competitors"`
+	AuthorizedRepoOwner     *string  `json:"authorized_repo_owner"`
+	AuthorizedRepoName      *string  `json:"authorized_repo_name"`
+	BaseBranch              *string  `json:"base_branch"`
+	Timezone                *string  `json:"timezone"`
+	MaxConcurrentTasks      *uint8   `json:"max_concurrent_tasks"`
+	MaxDailyGitHubChanges   *uint16  `json:"max_daily_github_changes"`
+	MemorySoftLimitMB       *uint32  `json:"memory_soft_limit_mb"`
+	CPULoadThreshold        *float64 `json:"cpu_load_threshold"`
+	AllowedAutoCategories   *string  `json:"allowed_auto_categories_json"`
 }
 
 // AgentConfigRecord mirrors agent_configs.
 type AgentConfigRecord struct {
-	ID                    uint64    `json:"id"`
-	SiteID                uint64    `json:"site_id"`
-	Enabled               bool      `json:"enabled"`
-	AutoExecuteLowRisk    bool      `json:"auto_execute_low_risk"`
-	AllowMediumRiskAuto   bool      `json:"allow_medium_risk_auto"`
-	RequirePRForChanges   bool      `json:"require_pr_for_changes"`
-	AuthorizedRepoOwner   string    `json:"authorized_repo_owner"`
-	AuthorizedRepoName    string    `json:"authorized_repo_name"`
-	BaseBranch            string    `json:"base_branch"`
-	Timezone              string    `json:"timezone"`
-	MaxConcurrentTasks    uint8     `json:"max_concurrent_tasks"`
-	MaxDailyGitHubChanges uint16    `json:"max_daily_github_changes"`
-	MemorySoftLimitMB     uint32    `json:"memory_soft_limit_mb"`
-	CPULoadThreshold      float64   `json:"cpu_load_threshold"`
-	AllowedAutoCategories string    `json:"allowed_auto_categories_json"`
-	QuietHoursJSON        string    `json:"quiet_hours_json,omitempty"`
-	UpdatedBy             *uint64   `json:"updated_by,omitempty"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	ID                      uint64    `json:"id"`
+	SiteID                  uint64    `json:"site_id"`
+	Enabled                 bool      `json:"enabled"`
+	AutoExecuteLowRisk      bool      `json:"auto_execute_low_risk"`
+	AllowMediumRiskAuto     bool      `json:"allow_medium_risk_auto"`
+	RequirePRForChanges     bool      `json:"require_pr_for_changes"`
+	AutoMergeLowRiskPR      bool      `json:"auto_merge_low_risk_pr"`
+	RequirePeerReview       bool      `json:"require_peer_review"`
+	AutoDiscoverCompetitors bool      `json:"auto_discover_competitors"`
+	AuthorizedRepoOwner     string    `json:"authorized_repo_owner"`
+	AuthorizedRepoName      string    `json:"authorized_repo_name"`
+	BaseBranch              string    `json:"base_branch"`
+	Timezone                string    `json:"timezone"`
+	MaxConcurrentTasks      uint8     `json:"max_concurrent_tasks"`
+	MaxDailyGitHubChanges   uint16    `json:"max_daily_github_changes"`
+	MemorySoftLimitMB       uint32    `json:"memory_soft_limit_mb"`
+	CPULoadThreshold        float64   `json:"cpu_load_threshold"`
+	AllowedAutoCategories   string    `json:"allowed_auto_categories_json"`
+	QuietHoursJSON          string    `json:"quiet_hours_json,omitempty"`
+	UpdatedBy               *uint64   `json:"updated_by,omitempty"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
 }
 
 // AgentScheduledJobInput defines a default persistent schedule.
@@ -337,12 +346,16 @@ type GitHubChangeInput struct {
 	BaseBranch         string
 	BranchName         string
 	CommitSHA          string
+	MergedCommitSHA    string
 	RollbackCommitSHA  string
 	PRNumber           *uint32
 	PRURL              string
 	ChangedFilesJSON   string
 	DiffSummary        string
 	ValidationOutput   string
+	ReviewerModel      string
+	ReviewerVerdict    string
+	ReviewerNotes      string
 	CIStatus           string
 	DeploymentStatus   string
 	VerificationNotes  string
@@ -362,12 +375,16 @@ type GitHubChangeRecord struct {
 	BaseBranch         string     `json:"base_branch"`
 	BranchName         string     `json:"branch_name"`
 	CommitSHA          string     `json:"commit_sha"`
+	MergedCommitSHA    string     `json:"merged_commit_sha,omitempty"`
 	RollbackCommitSHA  string     `json:"rollback_commit_sha"`
 	PRNumber           *uint32    `json:"pr_number,omitempty"`
 	PRURL              string     `json:"pr_url"`
 	ChangedFilesJSON   string     `json:"changed_files_json,omitempty"`
 	DiffSummary        string     `json:"diff_summary,omitempty"`
 	ValidationOutput   string     `json:"validation_output,omitempty"`
+	ReviewerModel      string     `json:"reviewer_model,omitempty"`
+	ReviewerVerdict    string     `json:"reviewer_verdict,omitempty"`
+	ReviewerNotes      string     `json:"reviewer_notes,omitempty"`
 	CIStatus           string     `json:"ci_status"`
 	DeploymentStatus   string     `json:"deployment_status"`
 	VerificationNotes  string     `json:"verification_notes"`

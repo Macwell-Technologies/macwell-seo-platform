@@ -85,6 +85,7 @@ func NewSupervisor(deps Dependencies) *Supervisor {
 	pl := planner.New(deps.Store, llmClient)
 	ex := executor.New(deps.Config, deps.Store, ghClient, mon, deps.Log)
 	ex.SetWebsiteAdapter(webAdapter)
+	ex.SetLLMClient(llmClient)
 	q := queue.New(deps.Store, ex, workerID, deps.Log)
 	sc := scheduler.New(deps.Store, workerID, deps.Config.AgentTimezone, deps.Log)
 
@@ -357,7 +358,18 @@ func (s *Supervisor) HandleScheduledJob(ctx context.Context, site db.SiteRecord,
 
 	case "competitor_gap_weekly":
 		evaluated, _ := s.Monitor.EvaluatePendingImpacts(ctx, site)
-		return "succeeded", fmt.Sprintf(`{"impacts_evaluated":%d}`, evaluated), fmt.Sprintf("Evaluated %d change impact window(s); competitor snapshots up to date", evaluated), nil
+		discSummary := "auto-discovery skipped"
+		if s.intel != nil {
+			var llmArg *llm.Client
+			if acfg.AutoDiscoverCompetitors {
+				llmArg = s.LLM
+			}
+			if dRes, dErr := s.intel.DiscoverAndAnalyzeCompetitors(ctx, site, llmArg, 4); dErr == nil {
+				discSummary = fmt.Sprintf("analyzed %d competitor(s), saved %d opportunity(s)", dRes.CompetitorsAnalyzed, dRes.OpportunitiesSaved)
+				_, _ = s.Planner.BuildAndEnqueuePlan(ctx, site, acfg, "weekly", nil)
+			}
+		}
+		return "succeeded", fmt.Sprintf(`{"impacts_evaluated":%d}`, evaluated), fmt.Sprintf("Evaluated %d impact window(s); competitor discovery (%s)", evaluated, discSummary), nil
 
 	case "seo_report_monthly":
 		impacts, _ := s.Monitor.EvaluatePendingImpacts(ctx, site)

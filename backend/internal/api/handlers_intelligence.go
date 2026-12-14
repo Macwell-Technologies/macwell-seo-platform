@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crawler"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
@@ -242,4 +243,40 @@ func (s *Server) handleAnalyzeCompetitor(w http.ResponseWriter, r *http.Request)
 	user, _ := auth.UserFromContext(r.Context())
 	_ = s.store.InsertActivityLog(r.Context(), &user.ID, &req.SiteID, "competitor.analyze", "competitor_snapshot", snap.CompetitorDomain, clientIP(r), "")
 	writeJSON(w, http.StatusOK, map[string]any{"competitor": snap})
+}
+
+func (s *Server) handleDiscoverCompetitors(w http.ResponseWriter, r *http.Request) {
+	var req siteActionRequest
+	if details, err := decodeAndValidate(r, &req); err != nil {
+		writeError(w, r, http.StatusBadRequest, "validation_error", err.Error(), details...)
+		return
+	}
+	site, err := s.store.GetSiteByID(r.Context(), req.SiteID)
+	if err != nil {
+		writeError(w, r, http.StatusNotFound, "site_not_found", "Target site not found")
+		return
+	}
+	var llmClient *llm.Client
+	if s.agent != nil {
+		llmClient = s.agent.LLM
+	}
+	discovery, err := s.intel.DiscoverAndAnalyzeCompetitors(r.Context(), site, llmClient, 4)
+	if err != nil {
+		writeError(w, r, http.StatusBadGateway, "competitor_discovery_failed", err.Error())
+		return
+	}
+	user, _ := auth.UserFromContext(r.Context())
+	var planSummary any
+	if s.agent != nil && s.agent.Planner != nil {
+		if acfg, aErr := s.agent.Scheduler.EnsureSiteDefaults(r.Context(), site, s.cfg.GitHubOwner, s.cfg.GitHubRepo, s.cfg.GitHubBaseBranch); aErr == nil {
+			if summary, pErr := s.agent.Planner.BuildAndEnqueuePlan(r.Context(), site, acfg, "manual_competitor", &user.ID); pErr == nil {
+				planSummary = summary
+			}
+		}
+	}
+	_ = s.store.InsertActivityLog(r.Context(), &user.ID, &site.ID, "competitor.discover", "site", strconv.FormatUint(site.ID, 10), clientIP(r), "")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"discovery":    discovery,
+		"plan_summary": planSummary,
+	})
 }

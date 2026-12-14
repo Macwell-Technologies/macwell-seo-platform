@@ -35,6 +35,10 @@ func (f *fakePlannerStore) ListChangeImpacts(ctx context.Context, siteID uint64,
 	return f.impacts, nil
 }
 
+func (f *fakePlannerStore) ListSEOOpportunities(ctx context.Context, filter db.SEOOpportunityFilter) ([]db.SEOOpportunityRecord, int64, error) {
+	return []db.SEOOpportunityRecord{}, 0, nil
+}
+
 func (f *fakePlannerStore) CreateAgentPlan(ctx context.Context, in db.AgentPlanInput) (db.AgentPlanRecord, error) {
 	f.seq++
 	p := db.AgentPlanRecord{ID: f.seq, SiteID: in.SiteID, PlanType: in.PlanType, Title: in.Title, Summary: in.Summary, TasksGenerated: in.TasksGenerated, GeneratedBy: in.GeneratedBy, CreatedAt: time.Now().UTC()}

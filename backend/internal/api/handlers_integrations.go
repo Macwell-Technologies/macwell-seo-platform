@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/agent/llm"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/auth"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/google"
@@ -77,6 +78,13 @@ func (s *Server) handleIntegrationsStatus(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	var aiProviders []llm.ProviderSummary
+	if s.agent != nil && s.agent.LLM != nil {
+		aiProviders = s.agent.LLM.ProvidersSummary()
+	} else {
+		aiProviders = llm.NewClient(s.cfg, nil, nil).ProvidersSummary()
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"google_oauth_configured": s.cfg.GoogleOAuthConfigured(),
 		"psi_api_configured":      s.cfg.GooglePSIAPIKey != "",
@@ -89,6 +97,8 @@ func (s *Server) handleIntegrationsStatus(w http.ResponseWriter, r *http.Request
 		"website_pr_only":         s.cfg.WebsitePROnly,
 		"litellm_configured":      s.cfg.LiteLLMConfigured(),
 		"litellm_model":           s.cfg.LiteLLMModel,
+		"ai_reviewer_configured":  s.cfg.AIReviewerConfigured(),
+		"ai_providers":            aiProviders,
 		"active_site_id":          siteID,
 		"sites":                   sites,
 		"connections":             connsByProvider,
