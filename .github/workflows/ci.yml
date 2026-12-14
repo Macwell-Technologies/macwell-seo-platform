@@ -40,7 +40,8 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
+          go-version: "1.27.5"
+          check-latest: true
           cache-dependency-path: backend/go.sum
 
       - name: Check formatting
@@ -88,7 +89,8 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
+          go-version: "1.27.5"
+          check-latest: true
           cache-dependency-path: backend/go.sum
 
       - name: Run govulncheck
@@ -179,7 +181,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Scan built images with Trivy
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.30.0
         with:
           image-ref: macwell-seo-backend:ci
           format: table
@@ -188,7 +190,7 @@ jobs:
           severity: CRITICAL,HIGH
 
       - name: Scan frontend image with Trivy
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.30.0
         with:
           image-ref: macwell-seo-frontend:ci
           format: table
@@ -207,7 +209,7 @@ jobs:
 
       - name: Run Gitleaks CLI
         run: |
-          GITLEAKS_VERSION="8.24.2"
+          GITLEAKS_VERSION="8.30.1"
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
-          /tmp/gitleaks detect --source . --verbose --redact
+          /tmp/gitleaks detect --source . --config .gitleaks.toml --verbose --redact

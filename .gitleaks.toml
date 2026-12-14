@@ -1,0 +1,10 @@
+title = "Macwell SEO Platform Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic all-repeating test encryption keys used only in unit tests"
+regexes = [
+  '''aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899''',
+]

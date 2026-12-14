@@ -253,7 +253,7 @@ func (f *fakeStore) UpsertGBPLocation(ctx context.Context, rec db.GBPLocationRec
 func testGoogleConfig() config.Config {
 	return config.Config{
 		AppEnv:                  "test",
-		TokenEncryptionKey:      "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899",
+		TokenEncryptionKey:      strings.Repeat("ab", 32),
 		GoogleOAuthClientID:     "test-client-id.apps.googleusercontent.com",
 		GoogleOAuthClientSecret: "test-client-secret",
 		GoogleOAuthRedirectURL:  "http://localhost:8086/api/v1/integrations/google/callback",
