@@ -308,7 +308,11 @@ func (s *Server) handleCreateAgentTask(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := auth.UserFromContext(r.Context())
 	risk := policy.ClassifyAction(req.ActionCategory, len(req.AffectedURLs))
-	urlsJSON, _ := json.Marshal(req.AffectedURLs)
+	urls := req.AffectedURLs
+	if urls == nil {
+		urls = []string{}
+	}
+	urlsJSON, _ := json.Marshal(urls)
 	rb := strings.TrimSpace(req.RollbackPlan)
 	if rb == "" {
 		rb = "Revert isolated Git branch/PR if live probe detects any regression"
