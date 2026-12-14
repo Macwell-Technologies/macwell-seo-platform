@@ -18,9 +18,18 @@ function fmtIST(iso) {
   }
 }
 
-export function AgentOverviewClient({ siteID, initialStatus, initialGitHub, initialLLM, initialError = "", userRole = "viewer" }) {
+export function AgentOverviewClient({
+  siteID,
+  initialStatus,
+  initialGitHub,
+  initialWebsiteRepo = null,
+  initialLLM,
+  initialError = "",
+  userRole = "viewer",
+}) {
   const [status, setStatus] = useState(initialStatus);
   const [github, setGithub] = useState(initialGitHub);
+  const [websiteRepo, setWebsiteRepo] = useState(initialWebsiteRepo);
   const [llm, setLLM] = useState(initialLLM);
   const [error, setError] = useState(initialError);
   const [notice, setNotice] = useState("");
@@ -38,13 +47,15 @@ export function AgentOverviewClient({ siteID, initialStatus, initialGitHub, init
     setBusy(true);
     setError("");
     try {
-      const [sRes, gRes, lRes] = await Promise.all([
+      const [sRes, gRes, wRes, lRes] = await Promise.all([
         apiRequest(`/api/v1/agent/status${siteID ? `?site_id=${siteID}` : ""}`),
         apiRequest("/api/v1/agent/github/status"),
+        apiRequest("/api/v1/agent/website-repo/status"),
         apiRequest("/api/v1/agent/llm/status"),
       ]);
       setStatus(sRes);
       setGithub(gRes?.github || null);
+      setWebsiteRepo(wRes?.website_repo || null);
       setLLM(lRes?.litellm || null);
     } catch (err) {
       setError(err?.message || "Failed to refresh autonomous agent telemetry.");
@@ -243,15 +254,25 @@ export function AgentOverviewClient({ siteID, initialStatus, initialGitHub, init
                     {cfg?.auto_execute_low_risk ? "Permitted" : "Manual"}
                   </button>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div className="rounded-lg border border-slate-100 p-3">
-                    <p className="font-medium text-slate-900">GitHub Integration</p>
+                    <p className="font-medium text-slate-900">Platform GitHub Repo</p>
                     <p className="mt-1 text-slate-600">
                       {github?.configured
                         ? github?.connected
                           ? `Connected (${github.authorized_owner}/${github.authorized_repo})`
                           : `Configured (${github?.error || "pending verify"})`
                         : "Setup Required (GITHUB_TOKEN unset)"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 p-3">
+                    <p className="font-medium text-slate-900">Website Source Adapter</p>
+                    <p className="mt-1 text-slate-600">
+                      {websiteRepo?.configured
+                        ? websiteRepo?.connected
+                          ? `Connected (${websiteRepo.repo_owner}/${websiteRepo.repo_name} · ${websiteRepo.pr_only ? "PR-only" : "Branch"})`
+                          : `Configured (${websiteRepo?.error || "pending verify"})`
+                        : "Setup Required (WEBSITE_REPO_* unset)"}
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 p-3">

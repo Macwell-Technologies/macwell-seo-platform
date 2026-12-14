@@ -393,12 +393,12 @@ export function IntegrationsClient({ initialData, initialError = "", userRole = 
         </MotionSection>
       )}
 
-      <MotionSection className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <MotionSection className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">GitHub Repository Automation</h2>
-              <p className="mt-1 text-xs text-slate-500">Organization repo {data?.github_repo || "Macwell-Technologies/macwell-seo-platform"}</p>
+              <p className="mt-1 text-xs text-slate-500">Platform repo {data?.github_repo || "Macwell-Technologies/macwell-seo-platform"}</p>
             </div>
             <StatusPill tone={data?.github_configured ? "success" : "neutral"}>
               {data?.github_configured ? "Configured" : "Setup Required"}
@@ -408,6 +408,25 @@ export function IntegrationsClient({ initialData, initialError = "", userRole = 
             {data?.github_configured
               ? `Token configured on server (${data?.github_pr_only !== false ? "PR-only protected workflow" : "branch workflow"}). Tokens remain redacted from browser responses.`
               : "Set GITHUB_TOKEN, GITHUB_OWNER, and GITHUB_REPO in server environment to enable isolated branch and pull-request execution."}
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Separate Website Repository</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {data?.website_repo || "Not connected"} ({data?.website_repo_framework || "nextjs-ts-pnpm"})
+              </p>
+            </div>
+            <StatusPill tone={data?.website_repo_configured ? "success" : "neutral"}>
+              {data?.website_repo_configured ? "Configured" : "Setup Required"}
+            </StatusPill>
+          </div>
+          <p className="mt-3 text-xs text-slate-600">
+            {data?.website_repo_configured
+              ? `Isolated ${data?.website_pr_only !== false ? "PR-only" : "branch"} adapter enabled for website SEO proposals; requires pnpm lint & pnpm build CI before deploy.`
+              : "Set WEBSITE_REPO_OWNER, WEBSITE_REPO_NAME, and WEBSITE_REPO_TOKEN on server to route website SEO PRs cleanly."}
           </p>
         </section>
 

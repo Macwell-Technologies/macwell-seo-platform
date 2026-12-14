@@ -239,6 +239,7 @@ func NewRouterWithSupervisor(
 			protected.Get("/agent/changes", s.handleListAgentChanges)
 			protected.With(requireRoleMiddleware(auth.RoleAdmin, auth.RoleEditor)).Post("/agent/changes/verify", s.handleVerifyAgentChanges)
 			protected.Get("/agent/github/status", s.handleAgentGitHubStatus)
+			protected.Get("/agent/website-repo/status", s.handleAgentWebsiteRepoStatus)
 			protected.Get("/agent/llm/status", s.handleAgentLLMStatus)
 		})
 	})

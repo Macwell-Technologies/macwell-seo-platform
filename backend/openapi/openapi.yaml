@@ -728,6 +728,15 @@ paths:
       responses:
         "200":
           description: Non-sensitive repository connection status
+  /api/v1/agent/website-repo/status:
+    get:
+      summary: Inspect optional separate website repository adapter status and detected SEO files
+      tags: [Agent]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Non-sensitive website repository connection and setup status
   /api/v1/agent/llm/status:
     get:
       summary: Inspect optional LiteLLM configuration and daily token budget status

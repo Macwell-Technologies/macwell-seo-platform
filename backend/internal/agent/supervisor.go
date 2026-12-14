@@ -24,6 +24,7 @@ import (
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/keywords"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/pagespeed"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/seo"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/website"
 )
 
 // Dependencies bundles existing platform services used by the persistent autonomous agent.
@@ -56,6 +57,7 @@ type Supervisor struct {
 
 	LLM       *llm.Client
 	GitHub    *github.Client
+	Website   *website.Adapter
 	Monitor   *monitor.Monitor
 	Planner   *planner.Planner
 	Executor  *executor.Executor
@@ -78,9 +80,11 @@ func NewSupervisor(deps Dependencies) *Supervisor {
 
 	llmClient := llm.NewClient(deps.Config, deps.Store, deps.Log)
 	ghClient := github.NewClient(deps.Config, deps.Log)
+	webAdapter := website.NewAdapter(deps.Config, ghClient)
 	mon := monitor.New(deps.Store)
 	pl := planner.New(deps.Store, llmClient)
 	ex := executor.New(deps.Config, deps.Store, ghClient, mon, deps.Log)
+	ex.SetWebsiteAdapter(webAdapter)
 	q := queue.New(deps.Store, ex, workerID, deps.Log)
 	sc := scheduler.New(deps.Store, workerID, deps.Config.AgentTimezone, deps.Log)
 
@@ -97,6 +101,7 @@ func NewSupervisor(deps Dependencies) *Supervisor {
 		intel:     deps.Intel,
 		LLM:       llmClient,
 		GitHub:    ghClient,
+		Website:   webAdapter,
 		Monitor:   mon,
 		Planner:   pl,
 		Executor:  ex,

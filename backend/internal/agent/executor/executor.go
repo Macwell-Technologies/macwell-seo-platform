@@ -15,6 +15,7 @@ import (
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/crypto"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/db"
 	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/github"
+	"github.com/Macwell-Technologies/macwell-seo-platform/backend/internal/website"
 )
 
 // ExecResult summarizes the deterministic outcome of executing one queued or approved task.
@@ -30,6 +31,7 @@ type Executor struct {
 	cfg     config.Config
 	store   db.Store
 	github  *github.Client
+	website *website.Adapter
 	monitor *monitor.Monitor
 	log     *slog.Logger
 }
@@ -37,6 +39,11 @@ type Executor struct {
 // New constructs an Executor wired to policy, GitHub, and live monitoring.
 func New(cfg config.Config, store db.Store, gh *github.Client, mon *monitor.Monitor, log *slog.Logger) *Executor {
 	return &Executor{cfg: cfg, store: store, github: gh, monitor: mon, log: log}
+}
+
+// SetWebsiteAdapter attaches the optional separate Macwell website repository adapter.
+func (e *Executor) SetWebsiteAdapter(adapter *website.Adapter) {
+	e.website = adapter
 }
 
 // ExecuteTask runs a single claimed task strictly within centralized safety boundaries.
@@ -144,17 +151,33 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 		approvalID = &aid
 	}
 
+	branchName := fmt.Sprintf("seo-agent/task-%d-%s", task.ID, slugify(task.ActionCategory))
+	relPath := fmt.Sprintf("seo-agent/proposals/task-%d.json", task.ID)
+	changes := []github.FileChange{{Path: relPath, Content: proposalJSON}}
+	repoConfigured := e.github != nil && e.github.IsConfigured()
+
+	// Route website-facing SEO tasks to the separate authorized website repository when configured.
+	if e.website != nil && e.website.TargetsWebsiteRepo(task.ActionCategory) &&
+		strings.EqualFold(owner, e.cfg.GitHubOwner) && strings.EqualFold(repo, e.cfg.GitHubRepo) {
+		webOwner, webRepo, webBranch, _ := e.website.TargetSpec()
+		owner, repo, baseBranch = webOwner, webRepo, webBranch
+		fc := e.website.PrepareProposalChange(task, site, affectedURLs, proposalJSON)
+		relPath = fc.Path
+		changes = []github.FileChange{fc}
+		repoConfigured = e.github != nil && e.github.IsWebsiteRepoConfigured()
+	}
+
 	// If GitHub write credentials are missing, record honest setup_required state rather than pretending.
-	if e.github == nil || !e.github.IsConfigured() {
+	if e.github == nil || !repoConfigured {
 		ch, err := e.store.CreateGitHubChange(ctx, db.GitHubChangeInput{
 			SiteID: site.ID, TaskID: &task.ID, ApprovalID: approvalID,
 			RepoOwner: owner, RepoName: repo, BaseBranch: baseBranch,
-			ChangedFilesJSON:   fmt.Sprintf(`["seo-agent/proposals/task-%d.json"]`, task.ID),
-			DiffSummary:        proposalJSON,
-			ValidationOutput:   "Prepared validated SEO change payload; GitHub execution paused pending GITHUB_TOKEN",
+			ChangedFilesJSON:   fmt.Sprintf(`[%q]`, relPath),
+			DiffSummary:        changes[0].Content,
+			ValidationOutput:   "Prepared validated SEO change payload; GitHub execution paused pending repository credentials",
 			CIStatus:           "not_run",
 			DeploymentStatus:   "setup_required",
-			VerificationNotes:  "Configure least-privilege GITHUB_TOKEN to enable isolated branch and PR commits",
+			VerificationNotes:  "Configure least-privilege repository token to enable isolated branch and PR commits",
 			BeforeSnapshotJSON: string(beforeJSON),
 		})
 		if err != nil {
@@ -181,9 +204,6 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 		return ExecResult{TaskStatus: "failed", Details: err.Error()}, err
 	}
 
-	branchName := fmt.Sprintf("seo-agent/task-%d-%s", task.ID, slugify(task.ActionCategory))
-	relPath := fmt.Sprintf("seo-agent/proposals/task-%d.json", task.ID)
-	changes := []github.FileChange{{Path: relPath, Content: proposalJSON}}
 	if err := github.ScanChangesForSecretsAndScope(changes); err != nil {
 		return ExecResult{TaskStatus: "failed", Details: err.Error()}, err
 	}
@@ -244,7 +264,7 @@ func (e *Executor) ExecuteTask(ctx context.Context, site db.SiteRecord, acfg db.
 // VerifyPendingChanges checks CI check-runs, GitHub deployment status, and live website health
 // without claiming deployment success prematurely from a Git push alone.
 func (e *Executor) VerifyPendingChanges(ctx context.Context, site db.SiteRecord) (int, error) {
-	if e.github == nil || !e.github.IsConfigured() {
+	if e.github == nil || (!e.github.IsConfigured() && !e.github.IsWebsiteRepoConfigured()) {
 		return 0, nil
 	}
 	changes, err := e.store.ListGitHubChanges(ctx, site.ID, 20)

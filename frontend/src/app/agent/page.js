@@ -12,6 +12,7 @@ export default async function AgentPage() {
   let siteID = 0;
   let status = null;
   let github = null;
+  let websiteRepo = null;
   let llm = null;
   let initialError = backendError || "";
 
@@ -21,13 +22,15 @@ export default async function AgentPage() {
     siteID = intRes.data?.active_site_id || 0;
     if (intRes.error) initialError = intRes.error;
 
-    const [stRes, ghRes, llmRes] = await Promise.all([
+    const [stRes, ghRes, webRes, llmRes] = await Promise.all([
       fetchServerAuthedJSON(`/api/v1/agent/status${siteID ? `?site_id=${siteID}` : ""}`),
       fetchServerAuthedJSON("/api/v1/agent/github/status"),
+      fetchServerAuthedJSON("/api/v1/agent/website-repo/status"),
       fetchServerAuthedJSON("/api/v1/agent/llm/status"),
     ]);
     status = stRes.data || null;
     github = ghRes.data?.github || null;
+    websiteRepo = webRes.data?.website_repo || null;
     llm = llmRes.data?.litellm || null;
     if (stRes.error && !initialError) initialError = stRes.error;
   }
@@ -38,6 +41,7 @@ export default async function AgentPage() {
         siteID={siteID}
         initialStatus={status}
         initialGitHub={github}
+        initialWebsiteRepo={websiteRepo}
         initialLLM={llm}
         initialError={initialError}
         userRole={user?.role || "viewer"}

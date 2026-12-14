@@ -186,11 +186,13 @@ describe("Dashboard components", () => {
           system_metrics: { heap_alloc_mb: 14.2, sys_mem_mb: 32, cpu_load_1m: 0.4, goroutines: 18 },
         }}
         initialGitHub={{ configured: false }}
+        initialWebsiteRepo={{ configured: false, setup_state: "setup_required" }}
         initialLLM={{ configured: false }}
       />
     );
     expect(screen.getByText("Autonomous SEO Agent")).toBeInTheDocument();
     expect(screen.getByText("Setup Required (GITHUB_TOKEN unset)")).toBeInTheDocument();
+    expect(screen.getByText("Setup Required (WEBSITE_REPO_* unset)")).toBeInTheDocument();
 
     render(<AgentTasksClient siteID={1} initialTasks={[]} />);
     expect(screen.getByText("No autonomous agent tasks queued yet")).toBeInTheDocument();

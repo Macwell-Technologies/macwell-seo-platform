@@ -30,7 +30,7 @@ func TestEmbeddedOpenAPISpecValid(t *testing.T) {
 		"/api/v1/keywords/opportunities", "/api/v1/pagespeed/audit",
 		"/api/v1/intelligence/opportunities", "/api/v1/competitors/analyze",
 		"/api/v1/agent/status", "/api/v1/agent/schedules", "/api/v1/agent/tasks",
-		"/api/v1/agent/approvals", "/api/v1/agent/changes", "/api/v1/agent/github/status", "/api/v1/agent/llm/status",
+		"/api/v1/agent/approvals", "/api/v1/agent/changes", "/api/v1/agent/github/status", "/api/v1/agent/website-repo/status", "/api/v1/agent/llm/status",
 	} {
 		if _, exists := paths[requiredPath]; !exists {
 			t.Fatalf("missing path %s in OpenAPI spec", requiredPath)

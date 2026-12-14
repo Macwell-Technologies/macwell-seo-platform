@@ -453,6 +453,9 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 	})
 	cfg := testConfig()
 	cfg.GitHubToken = "ghp_supersecret_do_not_expose"
+	cfg.WebsiteRepoOwner = "savangajera7"
+	cfg.WebsiteRepoName = "macwell"
+	cfg.WebsiteRepoToken = "ghp_websitesecret_do_not_expose"
 	cfg.LiteLLMAPIKey = "sk-litellm-supersecret"
 	cfg.GitHubOwner = "Macwell-Technologies"
 	cfg.GitHubRepo = "macwell-seo-platform"
@@ -473,7 +476,7 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 	viewerCookie := loginAs("viewer@macwelltechnologies.com", "ViewerSecretPass123!")
 
 	// 1. Agent status + integration status must never leak secrets
-	for _, ep := range []string{"/api/v1/agent/status", "/api/v1/agent/github/status", "/api/v1/agent/llm/status", "/api/v1/agent/schedules"} {
+	for _, ep := range []string{"/api/v1/agent/status", "/api/v1/agent/github/status", "/api/v1/agent/website-repo/status", "/api/v1/agent/llm/status", "/api/v1/agent/schedules", "/api/v1/integrations/status"} {
 		req := httptest.NewRequest(http.MethodGet, ep, nil)
 		req.AddCookie(adminCookie)
 		rec := httptest.NewRecorder()
@@ -481,7 +484,7 @@ func TestPhase5AgentAPIsRBACAndSecretRedaction(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s failed: %d body=%s", ep, rec.Code, rec.Body.String())
 		}
-		if strings.Contains(rec.Body.String(), cfg.GitHubToken) || strings.Contains(rec.Body.String(), cfg.LiteLLMAPIKey) {
+		if strings.Contains(rec.Body.String(), cfg.GitHubToken) || strings.Contains(rec.Body.String(), cfg.WebsiteRepoToken) || strings.Contains(rec.Body.String(), cfg.LiteLLMAPIKey) {
 			t.Fatalf("credential leaked in %s response!", ep)
 		}
 	}

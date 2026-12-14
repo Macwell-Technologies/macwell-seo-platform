@@ -519,6 +519,11 @@ func (s *Server) handleAgentGitHubStatus(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"github": st})
 }
 
+func (s *Server) handleAgentWebsiteRepoStatus(w http.ResponseWriter, r *http.Request) {
+	st := s.agent.Website.Inspect(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"website_repo": st})
+}
+
 func (s *Server) handleAgentLLMStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"litellm": s.agent.LLM.Status(r.Context())})
 }
