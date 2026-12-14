@@ -31,3 +31,13 @@ Macwell SEO Platform exposes a versioned JSON REST API under `/api/v1` documente
 - `GET /api/v1/gsc/properties`, `POST /api/v1/gsc/properties/select`, `POST /api/v1/gsc/sync`, `GET /api/v1/gsc/analytics`, `GET /api/v1/gsc/sitemaps`, `POST /api/v1/gsc/sitemaps/submit`, `GET /api/v1/gsc/inspections`, `POST /api/v1/gsc/inspect`
 - `GET /api/v1/ga4/properties`, `POST /api/v1/ga4/properties/select`, `POST /api/v1/ga4/sync`, `GET /api/v1/ga4/organic-pages`
 - `GET /api/v1/gbp/locations`, `POST /api/v1/gbp/sync`
+
+## Phase 4 SEO Intelligence Endpoints
+
+- **Safe Crawler:** `POST /api/v1/crawls`, `GET /api/v1/crawls`, `GET /api/v1/crawls/{id}`, `POST /api/v1/crawls/{id}/cancel`, `GET /api/v1/crawls/{id}/pages`
+- **Technical SEO & Health:** `GET /api/v1/health/summary`, `POST /api/v1/seo/audit`, `GET /api/v1/seo/audits/latest`, `GET /api/v1/seo/audits/compare`, `GET /api/v1/seo/findings`, `GET /api/v1/seo/findings/{id}`, `PATCH /api/v1/seo/findings/{id}`
+- **Keyword Intelligence:** `POST /api/v1/keywords/analyze`, `GET /api/v1/keywords/summary`, `GET /api/v1/keywords/opportunities`, `GET /api/v1/keywords/associations`, `PATCH /api/v1/keywords/opportunities/{id}`
+- **PageSpeed Insights v5:** `GET /api/v1/pagespeed/status`, `POST /api/v1/pagespeed/audit`, `GET /api/v1/pagespeed/audits`
+- **Unified Opportunities & Competitors:** `POST /api/v1/intelligence/refresh`, `GET /api/v1/intelligence/opportunities`, `GET /api/v1/intelligence/opportunities/{id}`, `PATCH /api/v1/intelligence/opportunities/{id}`, `GET /api/v1/competitors`, `POST /api/v1/competitors/analyze`
+
+Mutations (`POST`, `PATCH`) enforce `admin`/`editor` RBAC, same-origin checks, `DisallowUnknownFields`, and rate limiting. `GOOGLE_PSI_API_KEY` is never returned to browser clients.

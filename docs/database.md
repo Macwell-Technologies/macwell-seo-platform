@@ -21,6 +21,10 @@
   - `oauth_states`: Single-use PKCE/CSRF OAuth state tokens.
   - `sync_cursors`: Incremental synchronization cursor per site/provider.
   - `api_quota_usage`: Daily request and token consumption tracking for quota compliance.
+- `000004_seo_intelligence_engine`:
+  - Extends `crawl_runs` (bounds, discovery/failure counters, `cancel_requested`), `crawled_pages` (requested URL, depth, H2 extraction, image counts, `is_indexable`, `content_hash`, compact diagnostic `headers_meta_json`), and `seo_issues` (deduplication hash `finding_key`, `affected_url`, `explanation`, `confidence`, `measurement_kind`, `lifecycle_state`, `first_detected_at`, `last_detected_at`, `occurrence_count`).
+  - Adds `crawl_assets`, `crawl_url_queue` (persistent recoverable crawl frontier), `seo_audit_runs`, `seo_rule_results`, `keyword_opportunities`, `keyword_page_associations`, `pagespeed_audits`, `seo_opportunities`, and `competitor_snapshots`.
+  - Avoids raw HTML body persistence; stores normalized metadata, hashes, and compact diagnostic snippets only.
 
 ## Running Migrations
 

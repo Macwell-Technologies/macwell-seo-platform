@@ -9,7 +9,13 @@ Macwell SEO Platform follows a **modular monolith** architecture split cleanly i
    - `internal/logger`: Structured JSON logging (`log/slog`) with sensitive-field protection.
    - `internal/crypto`: AES-256-GCM encryption/decryption helpers and SHA-256/random token generators.
    - `internal/auth`: Argon2id password hashing, DB-backed sessions (`HttpOnly`, `SameSite=Lax`), and RBAC (`admin`, `editor`, `viewer`).
-   - `internal/db`: MySQL 8.0+ connection pooling and data repositories.
+   - `internal/db`: MySQL 8.0+ connection pooling and repositories (`store.go`, `google_store.go`, `crawl_store.go`, `seo_audit_store.go`, `intelligence_store.go`).
+   - `internal/google`: Official Google OAuth 2.0 + PKCE and Search Console, optional GA4, and capability-gated GBP clients.
+   - `internal/crawler`: SSRF-protected polite HTTP crawler (`ssrf.go`, `robots.go`, `sitemap.go`, `parser.go`, `crawler.go`) with DNS rebinding defense, per-hop redirect validation, `robots.txt` awareness, bounded response/gzip limits, persistent DB frontier queue, and heap backpressure.
+   - `internal/seo`: Deterministic technical SEO auditor evaluating crawl telemetry with cross-run finding deduplication, lifecycle state tracking, and audit comparison.
+   - `internal/keywords`: Search Console + crawl + Macwell service pillar keyword intelligence engine producing transparent opportunity scores without fabricated search volumes.
+   - `internal/pagespeed`: Serialized, 6h-cached PageSpeed Insights v5 client strictly separating CrUX field metrics from Lighthouse lab diagnostics.
+   - `internal/intelligence`: Unified multi-signal prioritization engine (`seo_opportunities`) and SSRF-protected public competitor page comparison.
    - `internal/api`: `chi/v5` HTTP router, security headers, CORS, IP rate limiting, request validation, uniform error envelopes, health checks, and OpenAPI 3.1 endpoints.
 
 2. **Next.js Frontend (`frontend/`):**

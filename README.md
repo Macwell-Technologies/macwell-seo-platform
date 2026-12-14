@@ -2,7 +2,7 @@
 
 Open-source SEO automation, technical audit, Search Console intelligence, and safe website optimization platform built by [Macwell Technologies](https://macwelltechnologies.com) for `https://macwelltechnologies.com`.
 
-> **Current Phase:** Phase 3 — Google Integrations (Search Console OAuth, incremental Search Analytics, Sitemaps, URL Inspection, optional GA4 & Business Profile).
+> **Current Phase:** Phase 4 — SEO Intelligence Engine (SSRF-safe crawler, deterministic technical SEO audits, Search Console keyword intelligence, PageSpeed Insights v5, unified opportunity prioritization).
 
 ## Overview
 
@@ -26,9 +26,15 @@ Core principles:
   - Google Search Console property discovery, incremental Search Analytics sync, sitemap monitoring/submission, and quota-guarded URL Inspection.
   - Optional GA4 organic landing page telemetry and capability-gated Google Business Profile support.
   - Dashboard views for `/integrations`, `/search-console`, `/rankings`, and `/analytics`.
+- **Phase 4 (Implemented):**
+  - SSRF-protected polite Go website crawler (`backend/internal/crawler`) with host allowlists, DNS rebinding protection, redirect validation, `robots.txt` awareness, XML sitemap discovery, persistent crawl queue, cancellation, and backpressure.
+  - Deterministic technical SEO auditor (`backend/internal/seo`) checking indexing, canonicals, broken links, duplicates, metadata, heading structure, images, JSON-LD syntax/structure, response speed, compression, and mobile viewport with deduplicated lifecycle tracking (`new`, `recurring`, `resolved`, `regressed`).
+  - Keyword intelligence engine (`backend/internal/keywords`) discovering 10 opportunity types across Search Console query history, crawled pages, and Macwell Technologies' 9 core service pillars without fabricating search volumes.
+  - Official PageSpeed Insights v5 integration (`backend/internal/pagespeed`) with strict separation between CrUX field telemetry and Lighthouse lab measurements, 6h caching, quota tracking, and honest missing-key reporting (`GOOGLE_PSI_API_KEY`).
+  - Unified prioritization engine (`backend/internal/intelligence`) combining technical, keyword, and performance signals deterministically without requiring AI availability, plus SSRF-safe public competitor topic analysis.
+  - Next.js JavaScript dashboard pages for `/health`, `/technical-audit`, `/keywords`, `/performance`, `/opportunities`, and `/competitors`.
 - **Upcoming Phases:**
-  - **Phase 4:** Polite SSRF-safe Go crawler, deterministic technical audits, keyword intelligence, PageSpeed Insights v5 audits.
-  - **Phase 5:** Optional LiteLLM optimization assistant, content planner, GitOps PR / signed override publisher, internal linking, JSON-LD validator, ethical backlink outreach tracker.
+  - **Phase 5:** Persistent autonomous SEO agent worker (`backend/internal/agent`), optional LiteLLM optimization assistant, content planner, GitOps PR / signed override publisher, internal linking, JSON-LD validator, ethical backlink outreach tracker.
   - **Phase 6:** Complete 17-page dashboard and configurable daily/weekly/monthly automation scheduler.
   - **Phase 7:** Full E2E testing, security hardening, VPS deployment (`seo.macwelltechnologies.com`), monitoring, and rollback validation.
 
@@ -129,8 +135,8 @@ See [docs/database.md](docs/database.md) and [docs/deployment.md](docs/deploymen
 - [x] Phase 1: Inspection, Baseline SEO Audit & Architecture Plan
 - [x] Phase 2: Go + Next.js Foundation, MySQL Migrations, Docker & CI
 - [x] Phase 3: Google Search Console, GA4, PSI & GBP Integrations
-- [ ] Phase 4: Technical SEO Crawler, Auditor & Keyword Intelligence
-- [ ] Phase 5: LiteLLM Optimizer, Content Planner, Internal Linking & Backlink Manager
+- [x] Phase 4: Technical SEO Crawler, Auditor & Keyword Intelligence
+- [ ] Phase 5: Persistent Autonomous SEO Agent, LiteLLM Optimizer, Content Planner, Internal Linking & Backlink Manager
 - [ ] Phase 6: Full 17-Page Dashboard & Automated Schedules
 - [ ] Phase 7: Production Readiness, VPS Deployment (`seo.macwelltechnologies.com`) & Rollback Validation
 

@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Phase 4 (SEO Intelligence Engine)
+- Migration `000004_seo_intelligence_engine` extending `crawl_runs`, `crawled_pages`, and `seo_issues` (deduplication and lifecycle tracking `new`/`recurring`/`resolved`/`regressed`) and adding `crawl_assets`, `crawl_url_queue`, `seo_audit_runs`, `seo_rule_results`, `keyword_opportunities`, `keyword_page_associations`, `pagespeed_audits`, `seo_opportunities`, and `competitor_snapshots`.
+- `internal/crawler`: Polite SSRF-protected Go website crawler (`DefaultUserAgent`: `MacwellSEOBot/1.0`) enforcing scheme/port allowlists, private/link-local/metadata IP blocking, DNS rebinding protection, per-hop redirect validation, proxy disabling, bounded response/gzip decompression, `robots.txt` parsing, XML sitemap discovery, `golang.org/x/net/html` passive extraction, persistent frontier queue, cancellation, and memory backpressure.
+- `internal/seo`: Deterministic technical SEO auditor evaluating indexing, canonicals, sitemaps, metadata, headings, image alt/dimensions, JSON-LD validation, TTFB, HTML size, compression, and mobile viewport with historical audit comparisons.
+- `internal/keywords`: Search Console + crawl-backed keyword intelligence detecting all 10 opportunity classes (`low_ctr`, `striking_distance`, `growing_impressions`, `declining_clicks`, `unexpected_page_match`, `missing_dedicated_page`, `cannibalization`, `missing_internal_link`, `long_tail`, `service_content_gap`) mapped against Macwell Technologies' service pillars without fabricating volumes.
+- `internal/pagespeed`: Official Google PageSpeed Insights v5 integration (`X-Goog-Api-Key` header isolation, 6h cache, bounded concurrency, 429/5xx exponential backoff) separating CrUX field metrics from Lighthouse lab diagnostics.
+- `internal/intelligence`: Unified prioritization engine (`seo_opportunities`) combining crawler, GSC keyword, and PSI v5 signals deterministically without requiring AI availability, plus SSRF-safe public competitor topic inspection.
+- REST API endpoints and OpenAPI `0.4.0` schemas for crawls, technical audits, findings, keyword intelligence, PageSpeed audits, unified opportunities, and competitors.
+- Pure JavaScript Next.js dashboard pages and components for `/health`, `/technical-audit`, `/keywords`, `/performance`, `/opportunities`, and `/competitors`.
+
 ### Added — Phase 3 (Google Integrations)
 - Migration `000003_google_sync_and_quotas` adding `oauth_states`, `sync_cursors`, and `api_quota_usage`.
 - Go `internal/google` client supporting OAuth 2.0 + PKCE, AES-256-GCM encrypted token storage, automatic refresh, and revocation.

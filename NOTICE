@@ -11,6 +11,7 @@ Backend (Go):
 - github.com/golang-migrate/migrate/v4 — MIT License
 - github.com/go-playground/validator/v10 — MIT License
 - golang.org/x/crypto — BSD-3-Clause License
+- golang.org/x/net — BSD-3-Clause License
 - golang.org/x/time — BSD-3-Clause License
 - gopkg.in/yaml.v3 — MIT / Apache-2.0 License
 
